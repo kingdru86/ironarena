@@ -40,9 +40,10 @@ original styles win. `public/game/` is copied unchanged.
 
 Moved: home, sign in, sign up, account recovery page, server select, character select and
 creation, newspaper, garage, inventory, vault, trader, crafting, salvage, loadouts, rebirth,
-turn-based arena with rewards.
+turn-based arena with rewards,
+Hall of Fame, Actives. The account with username `kingdru` is the administrator.
 
-Not moved yet: Wastelands, AI rivals, Hall of Fame, Actives, admin panel, friendly multiplayer,
+Not moved yet: Wastelands, AI rivals, public robot profiles, admin tools, friendly multiplayer,
 the real-time arena's result recording, world announcements.
 
 Different from the original: there is no "Continue with ChatGPT"; you sign in with a username or

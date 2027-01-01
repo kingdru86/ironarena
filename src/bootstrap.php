@@ -8,6 +8,7 @@ require __DIR__ . '/worlds.php';
 require __DIR__ . '/auth.php';
 require __DIR__ . '/roster.php';
 require __DIR__ . '/news.php';
+require __DIR__ . '/public.php';
 require __DIR__ . '/api/builds.php';
 require __DIR__ . '/api/items.php';
 require __DIR__ . '/api/battle.php';

@@ -55,11 +55,30 @@ function handle_page(string $path, string $method): void
             page('forgot', ['title' => $royal, 'css' => 'entry']);
             return;
         case '/hall-of-fame':
+            $public = array_map(fn($w) => public_world($w, false), worlds());
+            page('hall', ['title' => $royal, 'css' => 'hall', 'publicWorlds' => $public, 'initial' => is_string($_GET['world'] ?? null) ? $_GET['world'] : '']);
+            return;
         case '/actives':
+            page('actives', ['title' => $royal, 'css' => 'actives', 'pilots' => active_pilots()]);
+            return;
+        case '/admin':
+            $user ?? redirect('/login');
+            if (!is_admin($user)) {
+                http_response_code(403);
+                notice_page('ACCESS DENIED', 'Your staff role cannot access administration.', '/newspaper', 'RETURN TO NEWSPAPER');
+                return;
+            }
+            notice_page('ADMINISTRATION', 'You are signed in as an administrator. The admin tools have not been moved to the PHP version yet.', '/play', 'CONTINUE PLAYING');
+            return;
         case '/wastelands':
         case '/rivals':
+        case '/hall-of-fame/discoveries':
             notice_page('DISTRICT OFFLINE', 'This district has not been moved to the PHP version yet.', $user ? '/play' : '/', $user ? 'CONTINUE PLAYING' : 'RETURN HOME');
             return;
+    }
+    if (str_starts_with($path, '/robots/')) {
+        notice_page('DISTRICT OFFLINE', 'Public robot profiles have not been moved to the PHP version yet.', '/hall-of-fame', 'BACK TO HALL OF FAME');
+        return;
     }
 
     $destination = ltrim($path, '/');

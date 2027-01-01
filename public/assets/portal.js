@@ -101,6 +101,65 @@
     });
   }
 
+  // Tells the Actives list this pilot is here.
+  if ($('[data-presence]')) {
+    const ping = () => { if (document.visibilityState === 'visible') send('/api/presence', {}).catch(() => {}); };
+    ping(); setInterval(ping, 45000); document.addEventListener('visibilitychange', ping);
+  }
+
+  // Hall of Fame board.
+  const hall = $('[data-hall]');
+  if (hall) {
+    const worlds = JSON.parse(hall.dataset.worlds);
+    const names = { strength: 'Juggernaut', trojan: 'Ravager', dexterity: 'Railgunner', assassin: 'Phantom', ninja: 'Specter', monk: 'Lifeforge', pirate: 'Bombardier', dragon_warrior: 'Drakon', windwalker: 'Zephyr', willpower: 'Aegis', intelligence: 'Pyrocore', thunderstriker: 'Voltstriker' };
+    const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const label = world => world.type === 'eternal' ? 'ETERNAL' : `${world.type === 'seasonal' ? 'SEASONAL' : 'BLITZ'} · ROUND ${world.round}`;
+    let worldId = worlds.some(w => w.id === hall.dataset.initial) ? hall.dataset.initial : (worlds.find(w => w.type === 'seasonal') || worlds[0]).id;
+    let page = 1, query = '', data = null, loading = true, error = '', request = 0;
+
+    const draw = () => {
+      const archives = data?.archives ?? [];
+      const typed = $('#hof-search', hall)?.value ?? query;
+      let html = `<div class="hof-tabs" role="tablist" aria-label="World leaderboard">${worlds.map(w => `<button type="button" role="tab" aria-selected="${w.id === worldId}" data-world="${esc(w.id)}"><strong>${w.type.toUpperCase()}</strong><span>${w.type === 'eternal' ? 'ALL-TIME' : `ROUND ${w.round}`}</span></button>`).join('')}</div>`;
+      html += `<div class="hof-toolbar"><div><span>RANKING CATEGORY</span><strong>BATTLE POWER</strong>${archives.length ? `<label class="hof-archive-picker">COMPLETED ROUND<select><option value="">SELECT ARCHIVE</option>${archives.map(w => `<option value="${esc(w.id)}" ${w.id === worldId ? 'selected' : ''}>${w.type.toUpperCase()} · ROUND ${w.round} · ${esc(w.name)}</option>`).join('')}</select></label>` : ''}</div><form><label for="hof-search">ROBOT LOOKUP</label><div><input id="hof-search" maxlength="18" value="${esc(typed)}" placeholder="SEARCH ROBOT NAME"><button type="submit">SEARCH</button>${query ? '<button type="button" class="hof-clear">CLEAR</button>' : ''}</div></form></div>`;
+      if (data) html += `<div class="hof-meta"><span>${data.world.archived ? 'ARCHIVE / ' : ''}${label(data.world)} / ${esc(data.world.name.toUpperCase())}</span><span>${data.updatedAt ? `${data.world.archived ? 'FINAL DATA' : 'UPDATED'} ${new Date(data.updatedAt).toLocaleString()}` : 'AWAITING FIRST RANKED ROBOT'}</span></div>`;
+      if (error) html += `<div class="hof-state hof-error"><strong>RANKING LINK OFFLINE</strong><span>${esc(error)}</span><button type="button" data-retry>RETRY</button></div>`;
+      else if (loading && !data) html += '<div class="hof-state">CALCULATING ARENA STANDINGS…</div>';
+      else if (data) {
+        const p = data.pagination;
+        html += `<div class="hof-table-wrap"><table><thead><tr><th>RANK</th><th>ROBOT</th><th>ARCHETYPE</th><th>LEVEL</th><th>REBIRTH</th><th>WORLD</th><th>BP</th></tr></thead><tbody>${data.entries.map(r => `<tr class="${r.rank <= 3 ? `hof-place-${r.rank}` : ''}"><td data-label="RANK"><b class="hof-rank">#${r.rank}</b></td><td data-label="ROBOT"><a class="hof-robot-link" href="/robots/${esc(r.publicCharacterId)}"><strong>${esc(r.name)}</strong><small>${esc(r.frame)}</small></a></td><td data-label="ARCHETYPE">${esc((names[r.archetype] ?? r.archetype.replaceAll('_', ' ')).toUpperCase())}</td><td data-label="LEVEL">${r.level}</td><td data-label="REBIRTH">${r.rebirth}</td><td data-label="WORLD">${r.world.type.toUpperCase()}</td><td data-label="BP"><b class="hof-bp">${r.battlePower.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>`;
+        if (!data.entries.length) html += `<div class="hof-state"><strong>NO RANKED ROBOTS FOUND.</strong><span>${query ? 'Try another robot name or world.' : 'Eligible robots will appear after their server save is synchronized.'}</span></div>`;
+        html += `<div class="hof-pagination"><span>${p.total ? `${(p.page - 1) * p.pageSize + 1}–${Math.min(p.page * p.pageSize, p.total)} OF ${p.total}` : '0 RANKED ROBOTS'}</span><div><button data-step="-1" ${page <= 1 || loading ? 'disabled' : ''}>← PREVIOUS</button><b>PAGE ${p.page} / ${p.totalPages}</b><button data-step="1" ${page >= p.totalPages || loading ? 'disabled' : ''}>NEXT →</button></div></div>`;
+      }
+      hall.innerHTML = html;
+    };
+    const load = async () => {
+      const mine = ++request;
+      loading = true; error = ''; draw();
+      try {
+        const params = new URLSearchParams({ world: worldId, category: 'battle_power', page, pageSize: 25 });
+        if (query) params.set('search', query);
+        const response = await fetch(`/api/hall-of-fame?${params}`, { cache: 'no-store' });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || 'Unable to load rankings.');
+        if (mine === request) data = body;
+      } catch (reason) { if (mine === request) error = reason.message; }
+      if (mine === request) { loading = false; draw(); }
+    };
+    const choose = id => { worldId = id; page = 1; query = ''; const box = $('#hof-search', hall); if (box) box.value = ''; void load(); };
+    hall.addEventListener('submit', event => { event.preventDefault(); page = 1; query = $('#hof-search', hall).value.trim(); void load(); });
+    hall.addEventListener('change', event => { if (event.target.matches('select') && event.target.value) choose(event.target.value); });
+    hall.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.world) choose(button.dataset.world);
+      else if (button.dataset.step) { page += Number(button.dataset.step); void load(); }
+      else if (button.dataset.retry !== undefined) void load();
+      else if (button.classList.contains('hof-clear')) { query = ''; page = 1; $('#hof-search', hall).value = ''; void load(); }
+    });
+    void load();
+  }
+
   $$('[data-signout]').forEach(link => link.addEventListener('click', async event => {
     event.preventDefault();
     try { await send('/api/logout', {}); } finally { window.location.assign('/'); }

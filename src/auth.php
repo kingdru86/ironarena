@@ -25,7 +25,7 @@ function current_user(): ?array
 {
     static $user = false;
     if ($user === false) {
-        $user = isset($_SESSION['uid']) ? (query('SELECT id,callsign,server_id FROM users WHERE id=?', [$_SESSION['uid']])->fetch() ?: null) : null;
+        $user = isset($_SESSION['uid']) ? (query('SELECT id,callsign,username,server_id FROM users WHERE id=?', [$_SESSION['uid']])->fetch() ?: null) : null;
     }
     return $user;
 }
@@ -103,4 +103,10 @@ function login(array $body): void
     }
     query('DELETE FROM login_attempts WHERE attempt_key=?', [$key]);
     sign_in((int) $row['id']);
+}
+
+/** Admin accounts, by username. ADMIN_USERS (comma separated) replaces the default. */
+function is_admin(?array $user): bool
+{
+    return $user !== null && in_array($user['username'], array_map('trim', explode(',', strtolower(env('ADMIN_USERS', 'kingdru')))), true);
 }

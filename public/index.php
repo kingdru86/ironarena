@@ -66,6 +66,10 @@ function handle_api(string $path, string $method): void
         echo to_json(['ok' => true]);
         return;
     }
+    if ("$method $path" === 'GET /api/hall-of-fame') {
+        echo to_json(api_hall_of_fame());
+        return;
+    }
     $user = current_user() ?? throw new ApiError('Sign in to continue.', 401);
     $result = match ("$method $path") {
         'GET /api/builds' => api_builds_get($user),
@@ -81,7 +85,7 @@ function handle_api(string $path, string $method): void
         'POST /api/server' => api_server($user, $body),
         'POST /api/characters/create' => api_character_create($user, $body),
         'POST /api/characters/delete' => api_character_delete($user, $body),
-        'POST /api/presence' => ['ok' => true],
+        'POST /api/presence' => api_presence($user),
         'GET /api/world-transmissions' => ['serverId' => $user['server_id'], 'event' => null],
         default => throw new ApiError('This feature is not available yet.', 404),
     };

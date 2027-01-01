@@ -93,3 +93,11 @@ CREATE TABLE IF NOT EXISTS announcements (
   body TEXT NOT NULL,
   published_at DATETIME NOT NULL
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS presence (
+  user_id INT UNSIGNED PRIMARY KEY,
+  server_id VARCHAR(32) NOT NULL,
+  last_seen DATETIME NOT NULL,
+  KEY (last_seen),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
