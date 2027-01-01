@@ -10,6 +10,7 @@ final class Items
 {
     public const SLOTS = ['head', 'chassis', 'shoulders', 'arms', 'hands', 'legs', 'drive', 'reactor', 'module', 'weapon'];
     public const RARITIES = ['Common', 'Uncommon', 'Rare', 'Legendary', 'Mythic'];
+    public const ITEM_BP_CAP = 255;
     public const BACKPACK = 30;
     public const VAULT = 60;
     public const LEVEL_CAP = 70;
@@ -356,20 +357,51 @@ final class Items
             && in_array($i['slot'], ['chassis', 'head', 'hands', 'drive', 'module'], true)));
     }
 
+    /** Battle Power contributed by one component. Agency-bound gear is not capped. */
+    public static function bpParts(array $item): array
+    {
+        $gems = 0;
+        foreach ($item['sockets'] as $gem) {
+            if ($gem) {
+                $gems += $gem['type'] === 'legacy' ? 1 : ($gem['rank'] === 10 ? 15 : 0);
+            }
+        }
+        return [
+            'rarity' => $item['rarity'] + 1, 'enhancement' => $item['enhancement'], 'sockets' => count($item['sockets']) * 3,
+            'ga' => 2 * count(array_filter($item['affixes'], fn($a) => $a['ga'])), 'gems' => $gems, 'set' => empty($item['set']) ? 0 : 2,
+        ];
+    }
+
+    public static function itemBP(array $item): int
+    {
+        $ordinary = array_sum(self::bpParts($item));
+        return (int) (!empty($item['npcBound']) ? $ordinary + max(0, (int) ($item['agencyPower'] ?? 0)) : min(self::ITEM_BP_CAP, $ordinary));
+    }
+
+    public static function powerBreakdown(array $build): array
+    {
+        $p = ['level' => $build['progression']['level'], 'rebirth' => min(self::REBIRTH_CAP, $build['progression']['rebirth'] ?? 0) * 5,
+            'quality' => 0, 'plus' => 0, 'sockets' => 0, 'ga' => 0, 'gems' => 0, 'set' => 0, 'agency' => 0];
+        foreach (self::equipped($build) as $item) {
+            $n = self::bpParts($item);
+            $p['quality'] += $n['rarity'];
+            $p['plus'] += $n['enhancement'];
+            foreach (['sockets', 'ga', 'gems', 'set'] as $key) {
+                $p[$key] += $n[$key];
+            }
+            if (!empty($build['agencyRival']) && !empty($item['npcBound'])) {
+                $p['agency'] += max(0, (int) ($item['agencyPower'] ?? 0));
+            }
+        }
+        if (self::setCount($build) >= 5) {
+            $p['set'] += 10;
+        }
+        return $p + ['total' => (int) array_sum($p)];
+    }
+
     public static function power(array $build): int
     {
-        $total = $build['progression']['level'] + min(self::REBIRTH_CAP, $build['progression']['rebirth'] ?? 0) * 5;
-        foreach (self::equipped($build) as $item) {
-            $total += $item['rarity'] + 1 + $item['enhancement'] + count($item['sockets']) * 3;
-            $total += 2 * count(array_filter($item['affixes'], fn($a) => $a['ga']));
-            foreach ($item['sockets'] as $gem) {
-                if ($gem) {
-                    $total += $gem['type'] === 'legacy' ? 1 : ($gem['rank'] === 10 ? 15 : 0);
-                }
-            }
-            $total += empty($item['set']) ? 0 : 2;
-        }
-        return (int) ($total + (self::setCount($build) >= 5 ? 10 : 0));
+        return self::powerBreakdown($build)['total'];
     }
 
     private static function bonuses(array $build): array
@@ -379,6 +411,12 @@ final class Items
             $out[$key] = ($out[$key] ?? 0) + $value;
         };
         foreach (self::equipped($build) as $item) {
+            if (!empty($build['agencyRival']) && !empty($item['npcBound'])) {
+                $grade = max(0, (int) ($item['agencyPower'] ?? 0));
+                $add('hp', $grade * 4);
+                $add('damage', $grade * .08);
+                $add('armor', $grade * .3);
+            }
             if ($item['baseType'] === 'armor') {
                 $add('armor', self::baseValue($item));
             }
@@ -430,12 +468,18 @@ final class Items
         $reduction = min(.75, ($g['damageReduction'] ?? 0) + ($passive === 'reactive-armor' ? .05 : 0));
         $resistances = [];
         $damageReductions = [];
+        $toughness = [];
         foreach (['physical', 'fire', 'cold', 'lightning', 'poison', 'shadow'] as $type) {
             $rating = ($g[$type . 'Resistance'] ?? 0) + $attr['intelligence'] * 4 + ($g['resist'] ?? 0) * 1000;
             $resist = min(.7, $rating / ($rating + 500 + $p['level'] * 5));
             $resistances[$type] = $resist;
             $damageReductions[$type] = 1 - (1 - $armorReduction) * (1 - $resist) * (1 - $reduction);
+            $toughness[$type] = self::round($hp / (1 - $damageReductions[$type]));
         }
+        $kind = $main['weaponKind'] ?? ['pulse', 'rail', 'scatter'][$weapon];
+        $attackSpeed = 1 + ($g['attackSpeed'] ?? 0);
+        $melee = ['sword' => .55, 'bat' => .75, 'hammer' => 1.05][$kind] ?? null;
+        $rate = $melee !== null ? $melee / $attackSpeed : [.22, .65, .66][$weapon] * ($head === 2 ? .9 : 1) / $attackSpeed;
         return [
             'hp' => $hp, 'damage' => $damage, 'maxEnergy' => self::round(100 + ($g['maxEnergy'] ?? 0)),
             'crit' => min(.75, .05 + $attr['dexterity'] * .002 + ($g['crit'] ?? 0) + $critBonus),
@@ -443,6 +487,13 @@ final class Items
             'dodge' => min(.5, $attr['dexterity'] * .0015 + ($g['dodge'] ?? 0) + ($passive === 'evasion-matrix' ? .06 : 0)),
             'blockChance' => min(.5, $g['blockChance'] ?? 0),
             'armorReduction' => $armorReduction, 'resistances' => $resistances, 'damageReductions' => $damageReductions,
+            'armor' => $armor, 'toughness' => min($toughness), 'rate' => $rate, 'mitigation' => $damageReductions['physical'],
+            'speed' => ([185, 230, 145][$chassis] * [1, 1.2, .85][$drive] + ($g['speed'] ?? 0)) * ($passive === 'evasion-matrix' ? 1.06 : 1),
+            'regen' => (20 + $attr['willpower'] * .2 + ($g['regen'] ?? 0)) * (1 + ($g['resourceGeneration'] ?? 0)),
+            'heal' => 1 + $attr['willpower'] * .01 + ($g['heal'] ?? 0) + (['willpower' => .18, 'monk' => .12][$build['archetype'] ?? ''] ?? 0),
+            'overpower' => 1 + $attr['willpower'] * .02 + ($g['overpower'] ?? 0),
+            'cooldownReduction' => min(.5, $g['cooldownReduction'] ?? 0), 'resourceCostReduction' => min(.5, $g['resourceCostReduction'] ?? 0),
+            'lifeOnHit' => $g['lifeOnHit'] ?? 0, 'lifeOnKill' => $g['lifeOnKill'] ?? 0,
         ];
     }
 

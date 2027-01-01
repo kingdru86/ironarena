@@ -12,6 +12,7 @@ header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: same-origin');
 
 try {
+    ensure_schema();
     start_session();
     str_starts_with($path, '/api/') ? handle_api($path, $method) : handle_page($path, $method);
 } catch (Throwable $error) {
@@ -24,7 +25,7 @@ try {
     http_response_code($status);
     if (str_starts_with($path, '/api/')) {
         header('Content-Type: application/json');
-        echo json_encode(['error' => $message]);
+        echo json_encode(['error' => $message] + ($error instanceof ApiError ? $error->extra : []));
     } else {
         notice_page('ACTION UNAVAILABLE', $message, '/', 'RETURN HOME');
     }
@@ -76,6 +77,8 @@ function handle_api(string $path, string $method): void
         'PUT /api/builds' => api_builds_put($user, $body),
         'POST /api/items' => api_items($user, $body),
         'POST /api/play-context' => api_play_context($user, $body),
+        'GET /api/wastelands' => api_wastelands_get($user),
+        'POST /api/wastelands' => api_wastelands_post($user, $body),
         'GET /api/turn-battle' => api_battle_get($user),
         'POST /api/turn-battle' => api_battle_post($user, $body),
         'GET /api/match-history' => api_match_history(),
@@ -86,7 +89,7 @@ function handle_api(string $path, string $method): void
         'POST /api/characters/create' => api_character_create($user, $body),
         'POST /api/characters/delete' => api_character_delete($user, $body),
         'POST /api/presence' => api_presence($user),
-        'GET /api/world-transmissions' => ['serverId' => $user['server_id'], 'event' => null],
+        'GET /api/world-transmissions' => api_world_transmissions($user),
         default => throw new ApiError('This feature is not available yet.', 404),
     };
     echo to_json($result);

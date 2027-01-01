@@ -36,13 +36,33 @@ function api_battle_post(array $user, array $body): array
     });
 }
 
+function supplies_of(array $build): array
+{
+    return ['repair' => Items::stackCount($build['inventoryV2'], 'repair'), 'energy' => Items::stackCount($build['inventoryV2'], 'energy')];
+}
+
+function random_loot(string $tier, int $itemLevel): array
+{
+    return Items::makeItem([
+        'id' => uuid4(), 'slot' => Items::SLOTS[random_int(0, 9)], 'model' => random_int(0, 2),
+        'rarity' => Items::rollRarity($tier, 'secure_random'), 'origin' => 'found', 'itemLevel' => $itemLevel,
+    ], 'secure_random');
+}
+
 function battle_start(array $user, array $world, array $builds, int $pilot, string $character, array $body): array
 {
     if (($body['pilot'] ?? null) !== $pilot) {
         throw new ApiError('Character selection changed. Reload the game.', 409);
     }
-    if (isset($body['source'])) {
-        throw new ApiError('Wastelands and agency rivals arrive in the next stage.', 501);
+    $source = $body['source'] ?? null;
+    if ($source !== null && !in_array($source, ['wastelands', 'agency-rival'], true)) {
+        throw new ApiError('Invalid battle command.');
+    }
+    if ($source !== 'wastelands' && (isset($body['region']) || isset($body['locationId']))) {
+        throw new ApiError('Region and location are only valid for a Wastelands encounter.');
+    }
+    if ($source === 'agency-rival' && (!is_int($body['aiSlot'] ?? null) || $body['aiSlot'] < 10 || $body['aiSlot'] > 15)) {
+        throw new ApiError('Select a valid agency rival.');
     }
     // Resume an unfinished fight, or an unclaimed victory, before starting another.
     $open = query("SELECT * FROM battles WHERE user_id=? AND server_id=? AND pilot=? AND character_id=?
@@ -52,8 +72,11 @@ function battle_start(array $user, array $world, array $builds, int $pilot, stri
         return ['battle' => present_battle($open), 'resumed' => true];
     }
     $build = $builds[$pilot];
-    $supplies = ['repair' => Items::stackCount($build['inventoryV2'], 'repair'), 'energy' => Items::stackCount($build['inventoryV2'], 'energy')];
-    $state = Combat::create($build, $pilot, (string) ($body['tier'] ?? 'regular'), (string) ($body['difficulty'] ?? 'veteran'), $supplies);
+    $state = match ($source) {
+        'wastelands' => wasteland_battle($user, $world, $build, $pilot, $character, $body),
+        'agency-rival' => agency_battle($world, $build, $pilot, (int) $body['aiSlot']),
+        default => Combat::create($build, $pilot, (string) ($body['tier'] ?? 'regular'), (string) ($body['difficulty'] ?? 'veteran'), supplies_of($build)),
+    };
     $state['characterId'] = $character;
     $state['saveCycle'] = $build['progression']['cycle'] ?? 'initial';
     $state['startLevel'] = $build['progression']['level'] ?? 1;
@@ -95,15 +118,24 @@ function battle_continue(array $user, array $world, array $builds, int $pilot, s
             Items::setSupply($build, $supply, Items::stackCount($build['inventoryV2'], $supply) - 1);
             store_save($user['id'], $world['id'], $builds);
         }
+        if (($state['mode'] ?? null) === 'wastelands' && $state['outcome'] === 'victory') {
+            $state['equipmentDrop'] = in_array($state['tier'], ['boss', 'uber', 'world'], true) || secure_random() < .35;
+        }
         query('UPDATE battles SET state=?,version=?,status=?,outcome=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?',
             [to_json($state), $version, $state['status'], $state['outcome'], $row['id']]);
+        if (($state['mode'] ?? null) === 'agency-rival' && $state['status'] === 'finished') {
+            record_agency_result($world['id'], $row['id'], $state, $character);
+        }
         return ['battle' => array_merge($state, ['id' => $row['id'], 'version' => $version, 'claimed' => false])];
     }
 
     if ($row['status'] !== 'finished' || $row['outcome'] !== 'victory' || $row['claimed_at'] !== null) {
         throw new ApiError('Only an unclaimed victory awards equipment and experience.', 409);
     }
-    if (count($build['inventoryV2']['items']) >= Items::BACKPACK) {
+    $mode = $state['mode'] ?? null;
+    // Agency fights never drop gear; ordinary Wastelands enemies only sometimes do.
+    $drops = $mode !== 'agency-rival' && ($mode !== 'wastelands' || in_array($state['tier'], ['boss', 'uber', 'world'], true) || !empty($state['equipmentDrop']));
+    if ($drops && count($build['inventoryV2']['items']) >= Items::BACKPACK) {
         throw new ApiError('Backpack is full. Free one slot before claiming.', 409);
     }
     $reward = Items::matchRewards($state['startLevel'], $state['tier'], $state['difficulty']);
@@ -114,19 +146,22 @@ function battle_continue(array $user, array $world, array $builds, int $pilot, s
 
     $level = $state['startLevel'];
     $itemLevel = $level === Items::LEVEL_CAP ? $level : max(1, min(Items::LEVEL_CAP, $level + random_int(0, 14) - 7));
-    $item = Items::makeItem([
-        'id' => uuid4(), 'slot' => Items::SLOTS[random_int(0, 9)], 'model' => random_int(0, 2),
-        'rarity' => Items::rollRarity($state['tier'], 'secure_random'), 'origin' => 'found', 'itemLevel' => $itemLevel,
-    ], 'secure_random');
-    $build['inventoryV2']['items'][] = $item;
+    $item = null;
+    if ($drops) {
+        $item = random_loot($state['tier'], $itemLevel);
+        $build['inventoryV2']['items'][] = $item;
+    }
+    $extra = $mode === 'wastelands'
+        ? wasteland_claim($user, $world, $builds, $pilot, $character, $state, $itemLevel, $item)
+        : ['secretBranch' => null, 'objectiveEarned' => null, 'linkedDungeon' => null, 'secretCache' => null];
 
     store_save($user['id'], $world['id'], $builds);
     record_claim($user['id'], $world['id'], $pilot, $character, $row['id'], $xp, $credits, $item);
     query('UPDATE battles SET claimed_at=UTC_TIMESTAMP(),version=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?', [$version, $row['id']]);
     return [
         'battle' => array_merge($state, ['id' => $row['id'], 'version' => $version, 'claimed' => true]),
-        'reward' => ['xp' => $xp, 'credits' => $credits, 'levelsGained' => $gained, 'item' => [
+        'reward' => ['xp' => $xp, 'credits' => $credits, 'levelsGained' => $gained, 'item' => $item ? [
             'name' => $item['name'], 'itemLevel' => $item['itemLevel'], 'rarity' => Items::RARITIES[$item['rarity']], 'hiddenTrait' => $item['hiddenTrait'] ?? null,
-        ]],
-    ];
+        ] : null],
+    ] + $extra;
 }

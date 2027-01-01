@@ -80,7 +80,7 @@ function e(?string $text): string
 
 class ApiError extends RuntimeException
 {
-    public function __construct(string $message, public int $status = 400)
+    public function __construct(string $message, public int $status = 400, public array $extra = [])
     {
         parent::__construct($message);
     }

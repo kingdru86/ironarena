@@ -70,9 +70,24 @@ function handle_page(string $path, string $method): void
             }
             notice_page('ADMINISTRATION', 'You are signed in as an administrator. The admin tools have not been moved to the PHP version yet.', '/play', 'CONTINUE PLAYING');
             return;
-        case '/wastelands':
-        case '/rivals':
         case '/hall-of-fame/discoveries':
+            $all = worlds();
+            $wanted = is_string($_GET['world'] ?? null) ? $_GET['world'] : '';
+            $server = null;
+            foreach ($all as $w) {
+                if ($w['id'] === $wanted) {
+                    $server = $w;
+                }
+            }
+            foreach ($all as $w) {
+                $server ??= $w['mode'] === 'seasonal' ? $w : null;
+            }
+            $server ??= $all[0] ?? null;
+            $clears = ($_GET['record'] ?? null) === 'clears';
+            page('discoveries', ['title' => $royal, 'css' => 'discoveries', 'worlds' => $all, 'server' => $server, 'clears' => $clears,
+                'rows' => $server ? discovery_records($server['id'], $clears) : []]);
+            return;
+        case '/rivals':
             notice_page('DISTRICT OFFLINE', 'This district has not been moved to the PHP version yet.', $user ? '/play' : '/', $user ? 'CONTINUE PLAYING' : 'RETURN HOME');
             return;
     }
@@ -82,7 +97,7 @@ function handle_page(string $path, string $method): void
     }
 
     $destination = ltrim($path, '/');
-    $known = in_array($path, ['/servers', '/characters', '/characters/create', '/play'], true) || in_array($destination, DESTINATIONS, true);
+    $known = in_array($path, ['/servers', '/characters', '/characters/create', '/play', '/wastelands'], true) || in_array($destination, DESTINATIONS, true);
     if (!$known) {
         http_response_code(404);
         notice_page('NOT FOUND', 'That page does not exist.', '/', 'RETURN HOME');
@@ -126,6 +141,15 @@ function handle_page(string $path, string $method): void
         return;
     }
 
+    if ($path === '/wastelands') {
+        if (!$context) {
+            notice_page('NO PILOT SELECTED', 'Choose a character before leaving the walls.', '/characters', 'SELECT CHARACTER');
+            return;
+        }
+        page('wastelands', ['title' => $royal, 'css' => 'wastelands', 'script' => 'wastelands', 'serverId' => $world['id'],
+            'nav' => from_json((string) file_get_contents(__DIR__ . '/../public/game/explore-nav.json'))]);
+        return;
+    }
     $context ?? redirect('/characters');
     if ($path === '/play') {
         redirect('/' . $context['destination']);

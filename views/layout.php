@@ -13,5 +13,6 @@
 <?= $content ?>
 <script src="/vendor/bootstrap.bundle.min.js"></script>
 <script src="/assets/portal.js"></script>
+<?php if (!empty($script)): ?><script src="/assets/<?= e($script) ?>.js"></script><?php endif; ?>
 </body>
 </html>

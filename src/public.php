@@ -126,3 +126,22 @@ function active_pilots(): array
     }
     return $pilots;
 }
+
+function api_world_transmissions(array $user): array
+{
+    $serverId = $user['server_id'] ?? throw new ApiError('Choose a server first.', 409);
+    $event = query('SELECT event_key AS id,title,body,occurred_at AS occurredAt FROM wl_events WHERE server_id=? ORDER BY occurred_at DESC,event_key DESC LIMIT 1', [$serverId])->fetch();
+    return ['serverId' => $serverId, 'event' => $event ?: null];
+}
+
+/** First discoveries or first clears for one world; secret locations never appear. */
+function discovery_records(string $serverId, bool $clears): array
+{
+    return query($clears
+        ? "SELECT IF(l.reveal_mode='global',l.name,'Uncharted anomaly') AS name,l.kind,l.region,'' AS callsign,e.body AS character_name,e.occurred_at AS at
+            FROM wl_events e JOIN wl_locations l ON l.id=e.location_id WHERE e.server_id=? AND e.event_type='first_clear' AND l.reveal_mode!='secret'
+            ORDER BY e.occurred_at,e.location_id LIMIT 100"
+        : "SELECT IF(l.reveal_mode='global',l.name,'Uncharted anomaly') AS name,l.kind,l.region,d.callsign,d.character_name,d.discovered_at AS at
+            FROM wl_discoveries d JOIN wl_locations l ON l.id=d.location_id WHERE d.server_id=? AND l.reveal_mode!='secret'
+            ORDER BY d.discovered_at DESC,d.location_id LIMIT 100", [$serverId])->fetchAll();
+}

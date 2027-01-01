@@ -107,6 +107,39 @@
     ping(); setInterval(ping, 45000); document.addEventListener('visibilitychange', ping);
   }
 
+  // Server-rendered timestamps in the visitor's own time zone.
+  $$('time[data-local]').forEach(node => { node.textContent = new Date(node.getAttribute('datetime')).toLocaleString(); });
+
+  // Server-wide announcements pop up as they happen.
+  const feed = $('[data-transmission]');
+  if (feed) {
+    const serverId = feed.dataset.transmission, key = 'ironclad-world-transmission:' + serverId;
+    let box = null;
+    const show = event => {
+      box?.remove();
+      box = document.createElement('aside');
+      box.className = 'world-transmission';
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-live', 'polite');
+      box.innerHTML = '<div class="world-transmission-header"><span>◈ IRONCLAD WORLD SYSTEM</span><button type="button" aria-label="Dismiss world announcement">×</button></div><div class="world-transmission-kicker">SERVER-WIDE TRANSMISSION</div><strong></strong><p></p><small><span></span> · <a href="/wastelands">WASTELANDS</a></small>';
+      $('strong', box).textContent = event.title;
+      $('p', box).textContent = event.body;
+      $('small span', box).textContent = new Date(event.occurredAt).toLocaleString();
+      $('button', box).onclick = () => box.remove();
+      document.body.append(box);
+    };
+    const check = async () => {
+      const response = await fetch('/api/world-transmissions', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
+      if (!response?.ok) return;
+      const data = await response.json();
+      if (data.serverId !== serverId || !data.event) return;
+      let last = null;
+      try { last = sessionStorage.getItem(key); sessionStorage.setItem(key, data.event.id); } catch {}
+      if (last !== null ? last !== data.event.id : Date.now() - new Date(data.event.occurredAt).getTime() < 120000) show(data.event);
+    };
+    void check(); setInterval(check, 30000);
+  }
+
   // Hall of Fame board.
   const hall = $('[data-hall]');
   if (hall) {
@@ -197,8 +230,8 @@
   }
 
   // Idle sign-out: warn in the last two minutes of a 20 minute session.
-  const isPublic = ['/', '/login', '/signup', '/register', '/forgot-password', '/hall-of-fame', '/actives'].includes(window.location.pathname);
-  if (!isPublic) {
+  const isPublic = ['/', '/login', '/signup', '/register', '/forgot-password', '/hall-of-fame', '/hall-of-fame/discoveries', '/actives'].includes(window.location.pathname);
+  if (!isPublic && !window.location.pathname.startsWith('/robots/')) {
     let deadline = Infinity, lastSent = 0, box = null;
     const expired = () => { frame?.contentWindow?.postMessage({ type: 'ironclad:session-expired' }, window.location.origin); window.location.replace('/login'); };
     async function sync(activity) {

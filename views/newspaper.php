@@ -1,5 +1,5 @@
 <?php $when = fn(string $t) => gmdate('M j, g:i A', strtotime($t . ' UTC')); $events = $news['events']; ?>
-<div class="news-shell" data-presence>
+<div class="news-shell" data-presence data-transmission="<?= e($world['id']) ?>">
   <?php site_header('newspaper', 'game'); ?>
   <main class="news-main">
     <div class="news-edition"><span><?= e(mb_strtoupper($name)) ?> / PERSONAL EDITION</span><span><?= e(strtoupper($world['name'])) ?> / <?= strtoupper(gmdate('F j, Y')) ?></span></div>

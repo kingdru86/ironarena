@@ -9,13 +9,15 @@ function record_activity(int $userId, string $category, string $title, string $d
         [uuid4(), $userId, $serverId, $pilot, $category, mb_substr($title, 0, 160), mb_substr($detail, 0, 255), $amount, $unit, $characterId]);
 }
 
-function record_claim(int $userId, string $serverId, int $pilot, string $character, string $battleId, int $xp, int $credits, array $item): void
+function record_claim(int $userId, string $serverId, int $pilot, string $character, string $battleId, int $xp, int $credits, ?array $item): void
 {
     if ($xp > 0) {
         record_activity($userId, 'xp', 'Experience earned', 'Claimed encounter rewards', $serverId, $pilot, $xp, 'xp', $character);
     }
     record_activity($userId, 'income', 'Battle credits earned', 'Claimed encounter rewards', $serverId, $pilot, $credits, 'silver', $character);
-    record_activity($userId, 'loot', 'Equipment found', $item['name'] . ' · Level ' . $item['itemLevel'] . ' ' . Items::RARITIES[$item['rarity']], $serverId, $pilot, null, null, $character);
+    if ($item) {
+        record_activity($userId, 'loot', 'Equipment found', $item['name'] . ' · Level ' . $item['itemLevel'] . ' ' . Items::RARITIES[$item['rarity']], $serverId, $pilot, null, null, $character);
+    }
 }
 
 function record_item_activity(int $userId, string $serverId, int $pilot, array $build, array $body, array $result): void
@@ -35,6 +37,9 @@ function record_item_activity(int $userId, string $serverId, int $pilot, array $
 function announcements(string $serverId): array
 {
     $rows = query('SELECT server_id,title,body,published_at FROM announcements WHERE server_id IS NULL OR server_id=? ORDER BY published_at DESC LIMIT 8', [$serverId])->fetchAll();
+    foreach (query('SELECT server_id,title,body,occurred_at FROM wl_events WHERE server_id=? ORDER BY occurred_at DESC LIMIT 8', [$serverId]) as $event) {
+        $rows[] = ['server_id' => $event['server_id'], 'title' => $event['title'], 'body' => $event['body'], 'published_at' => str_replace('T', ' ', substr($event['occurred_at'], 0, 19))];
+    }
     $rows[] = ['server_id' => null, 'title' => 'Character-specific activity is live', 'body' => 'The newspaper separates official server updates from the selected character’s battle outcomes and recorded silver changes.', 'published_at' => '2026-11-03 20:10:00'];
     $rows[] = ['server_id' => null, 'title' => 'Three world modes are available', 'body' => 'Season runs for eight months at standard rates, Blitz runs for five months at 4.5× XP and credits, and Eternal keeps progress permanently.', 'published_at' => '2026-11-03 19:00:00'];
     usort($rows, fn($a, $b) => strcmp($b['published_at'], $a['published_at']));
@@ -59,7 +64,7 @@ function news_activity(int $userId, string $serverId, int $pilot, string $charac
         $foe = $state['enemy']['name'];
         $title = ['victory' => "$me defeated $foe", 'defeat' => "$me was defeated by $foe", 'draw' => "$me and $foe drew", 'escaped' => "$me escaped $foe"][$state['outcome']] ?? null;
         if ($title) {
-            $events[] = ['category' => 'fight', 'title' => $title, 'detail' => strtoupper($serverName) . ' · ARENA · ' . strtoupper($state['tier']), 'amount' => null, 'unit' => null, 'occurred_at' => $row['updated_at']];
+            $events[] = ['category' => 'fight', 'title' => $title, 'detail' => strtoupper($serverName) . ' · ' . strtoupper($state['regionName'] ?? 'ARENA') . ' · ' . strtoupper($state['tier']), 'amount' => null, 'unit' => null, 'occurred_at' => $row['updated_at']];
         }
     }
     usort($events, fn($a, $b) => strcmp($b['occurred_at'], $a['occurred_at']));

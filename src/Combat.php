@@ -67,22 +67,25 @@ final class Combat
         ];
     }
 
-    public static function create(array $build, int $pilot, string $tier, string $difficulty, array $supplies): array
+    public static function create(array $build, int $pilot, string $tier, string $difficulty, array $supplies, ?array $opponent = null): array
     {
         if (!isset(self::TIERS[$tier]) || !isset(self::DIFFICULTIES[$difficulty])) {
             throw new DomainException('Unknown enemy tier.');
         }
         // The enemy mirrors the player's equipment tier so starter fights stay fair.
         $names = ['regular' => 'Rook Sentinel', 'elite' => 'Voss Enforcer', 'enhanced' => 'Nyx Reaver', 'boss' => 'Commander Ash', 'uber' => 'Guardian Vega', 'world' => 'Destroyer Hex'];
-        $enemy = array_merge($build, [
+        $enemy = $opponent ?? array_merge($build, [
             'name' => $names[$tier],
             'weapon' => ['regular' => 0, 'elite' => 1, 'enhanced' => 2, 'boss' => 1, 'uber' => 1, 'world' => 1][$tier],
             'archetype' => 'strength',
             'attributes' => ['strength' => 12, 'intelligence' => 12, 'willpower' => 12, 'dexterity' => 12],
         ]);
         $p = self::fighter($build);
-        $e = self::fighter($enemy, $tier);
-        $e['damage'] = max(1, Items::round($e['damage'] * self::DIFFICULTIES[$difficulty]));
+        // A rival fights with its own loadout: no tier or difficulty scaling.
+        $e = self::fighter($enemy, $opponent ? null : $tier);
+        if (!$opponent) {
+            $e['damage'] = max(1, Items::round($e['damage'] * self::DIFFICULTIES[$difficulty]));
+        }
         $p['supplies'] = $supplies;
         $p['ability'] = $build['combat']['skill'] ?? 'shock-burst';
         return [
