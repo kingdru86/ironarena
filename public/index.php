@@ -72,7 +72,7 @@ function handle_api(string $path, string $method): void
         return;
     }
     $user = current_user() ?? throw new ApiError('Sign in to continue.', 401);
-    $result = match ("$method $path") {
+    $result = str_starts_with($path, '/api/admin/') ? api_admin($method, $path, $user, $body) : match ("$method $path") {
         'GET /api/builds' => api_builds_get($user),
         'PUT /api/builds' => api_builds_put($user, $body),
         'POST /api/items' => api_items($user, $body),

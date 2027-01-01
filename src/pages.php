@@ -67,15 +67,6 @@ function handle_page(string $path, string $method): void
             }
             page('actives', ['title' => $royal, 'css' => 'actives', 'pilots' => active_pilots(), 'bots' => active_ai_pilots()]);
             return;
-        case '/admin':
-            $user ?? redirect('/login');
-            if (!is_admin($user)) {
-                http_response_code(403);
-                notice_page('ACCESS DENIED', 'Your staff role cannot access administration.', '/newspaper', 'RETURN TO NEWSPAPER');
-                return;
-            }
-            notice_page('ADMINISTRATION', 'You are signed in as an administrator. The admin tools have not been moved to the PHP version yet.', '/play', 'CONTINUE PLAYING');
-            return;
         case '/hall-of-fame/discoveries':
             $all = worlds();
             $wanted = is_string($_GET['world'] ?? null) ? $_GET['world'] : '';
@@ -93,6 +84,17 @@ function handle_page(string $path, string $method): void
             page('discoveries', ['title' => $royal, 'css' => 'discoveries', 'worlds' => $all, 'server' => $server, 'clears' => $clears,
                 'rows' => $server ? discovery_records($server['id'], $clears) : []]);
             return;
+    }
+    if ($path === '/admin' || str_starts_with($path, '/admin/')) {
+        $user ?? redirect('/login');
+        if (!is_admin($user)) {
+            http_response_code(403);
+            notice_page('ACCESS DENIED', 'Your staff role cannot access administration.', '/newspaper', 'RETURN TO NEWSPAPER');
+        } elseif (!admin_page($path, $user)) {
+            http_response_code(404);
+            notice_page('NOT FOUND', 'That page does not exist.', '/admin', 'RETURN TO ADMINISTRATION');
+        }
+        return;
     }
     if (str_starts_with($path, '/robots/')) {
         $robot = public_robot_profile(substr($path, 8));

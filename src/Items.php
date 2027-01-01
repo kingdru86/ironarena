@@ -349,6 +349,59 @@ final class Items
         self::syncModels($build);
     }
 
+    /** Fills missing chest, leg and weapon slots for an existing level 1 character, once. */
+    public static function backfillStarterKit(array &$build, callable $newId): array
+    {
+        if (($build['progression']['level'] ?? null) !== 1 || !isset(self::STARTER_WEAPONS[$build['archetype'] ?? ''])) {
+            return ['added' => [], 'changed' => false, 'reason' => 'not-eligible'];
+        }
+        if (!isset($build['inventoryV2']) || !empty($build['inventoryV2']['starterBackfillComplete'])) {
+            return ['added' => [], 'changed' => false, 'reason' => 'already-processed'];
+        }
+        [$kind, $model, $label] = self::STARTER_WEAPONS[$build['archetype']];
+        $templates = [['chassis', (int) ($build['chassis'] ?? 0), 'Starter Chest Armor', null], ['legs', 0, 'Starter Leg Armor', null], ['weapon', $model, $label, $kind]];
+        $have = array_column($build['inventoryV2']['items'], 'slot');
+        $missing = array_values(array_filter($templates, fn($t) => !in_array($t[0], $have, true)));
+        if (count($build['inventoryV2']['items']) + count($missing) > self::BACKPACK) {
+            return ['added' => [], 'changed' => false, 'reason' => 'backpack-full'];
+        }
+        $added = [];
+        foreach ($missing as [$slot, $m, $name, $weaponKind]) {
+            $item = self::makeItem(['id' => $newId(), 'slot' => $slot, 'model' => $m, 'weaponKind' => $weaponKind, 'rarity' => 0, 'origin' => 'found', 'itemLevel' => 1], fn() => .5);
+            $item['name'] = $name;
+            $item['description'] = $slot === 'weapon'
+                ? 'Level 1 starter weapon assigned to the ' . self::className($build['archetype']) . ' class.'
+                : 'Level 1 armor granted to an existing level 1 character.';
+            unset($item['hiddenTrait'], $item['requiredClass']);
+            if ($slot === 'weapon') {
+                $item['requiredClass'] = $build['archetype'];
+            }
+            $build['inventoryV2']['items'][] = $item;
+            $build['inventoryV2']['equipped'][$slot] ??= $item['id'];
+            $added[] = $item;
+        }
+        $build['inventoryV2']['starterBackfillComplete'] = true;
+        if ($added) {
+            self::syncModels($build);
+        }
+        return ['added' => $added, 'changed' => true, 'reason' => $added ? 'backfilled' : 'already-equipped'];
+    }
+
+    public static function starterWeapon(string $archetype): array
+    {
+        return self::STARTER_WEAPONS[$archetype] ?? throw new DomainException('Invalid starter character.');
+    }
+
+    public static function weaponKinds(): array
+    {
+        return array_keys(self::WEAPONS);
+    }
+
+    public static function definitions(): array
+    {
+        return ['rewards' => self::REWARDS, 'recipes' => self::RECIPES, 'stacks' => self::STACKS];
+    }
+
     // ---- Inventory lookups ----
 
     public static function findItem(array $build, ?string $id): ?array
@@ -516,6 +569,9 @@ final class Items
             $resistances[$type] = $resist;
             $damageReductions[$type] = 1 - (1 - $armorReduction) * (1 - $resist) * (1 - $reduction);
             $toughness[$type] = self::round($hp / (1 - $damageReductions[$type]));
+        }
+        if (($main['fixedHitDamage'] ?? null) === 15000) {
+            $damage = 15000;
         }
         $kind = $main['weaponKind'] ?? ['pulse', 'rail', 'scatter'][$weapon];
         $attackSpeed = 1 + ($g['attackSpeed'] ?? 0);
