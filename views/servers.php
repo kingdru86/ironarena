@@ -1,4 +1,4 @@
-<div class="portal-shell server-shell" data-presence<?php if ($current): ?> data-transmission="<?= e($current) ?>"<?php endif; ?>>
+<div class="portal-shell server-shell" data-presence>
   <?php site_header('servers', 'selection'); ?>
   <main class="server-main">
     <div class="portal-eyebrow">IRONCLAD / SERVER GATEWAY</div>

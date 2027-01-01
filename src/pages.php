@@ -31,7 +31,7 @@ function site_header(?string $current = null, string $variant = 'public', bool $
 function handle_page(string $path, string $method): void
 {
     header('Cache-Control: private, no-store');
-    if ($method !== 'GET') {
+    if ($method !== 'GET' && $method !== 'HEAD') {
         throw new ApiError('Method not allowed.', 405);
     }
     $user = current_user();
@@ -61,7 +61,9 @@ function handle_page(string $path, string $method): void
         case '/actives':
             // Keeps the rivals moving if cron is late; leased, so it cannot pile up.
             try {
-                array_map('advance_agency_ai', worlds());
+                foreach (worlds() as $w) {
+                    advance_agency_ai($w);
+                }
             } catch (Throwable $error) {
                 error_log((string) $error);
             }
@@ -95,6 +97,9 @@ function handle_page(string $path, string $method): void
             notice_page('NOT FOUND', 'That page does not exist.', '/admin', 'RETURN TO ADMINISTRATION');
         }
         return;
+    }
+    if ($path === '/home') {
+        redirect($user ? '/newspaper' : '/login');
     }
     if (str_starts_with($path, '/robots/')) {
         $robot = public_robot_profile(substr($path, 8));

@@ -49,6 +49,13 @@ function apply_item_action(array &$builds, int $pilot, array $body): array
     switch ($action) {
         case 'init':
         case 'prune':
+            if ($action === 'init') {
+                foreach (array_keys($builds) as $i) {
+                    if ($builds[$i]) {
+                        Items::backfillStarterKit($builds[$i], 'uuid4');
+                    }
+                }
+            }
             $inv['prunedStatic'] = true;
             Items::ensureStackItems($builds);
             $builds[$bank]['inventoryV2']['stash'] ??= [];

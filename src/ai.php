@@ -294,9 +294,9 @@ function store_ai_pilot(string $serverId, int $slot, array $pilot): void
 }
 
 /** Only one request or cron run advances a world per interval. */
-function ai_lease(string $serverId, string $kind, int $intervalMs): bool
+function ai_lease(string $serverId, string $kind, int $intervalMs, ?int $atMs = null): bool
 {
-    $now = now_ms();
+    $now = $atMs ?? now_ms();
     query('INSERT IGNORE INTO ai_ticks(server_id,kind,next_tick_ms) VALUES (?,?,0)', [$serverId, $kind]);
     return query('UPDATE ai_ticks SET next_tick_ms=? WHERE server_id=? AND kind=? AND next_tick_ms<=?', [$now + $intervalMs, $serverId, $kind, $now])->rowCount() === 1;
 }
@@ -323,22 +323,23 @@ function ensure_agency_rivals(array $world): void
 }
 
 /** Runs the pilots in a slot range that are inside their play window. */
-function run_ai_slots(array $world, int $from, int $to): void
+function run_ai_slots(array $world, int $from, int $to, ?int $atMs = null): void
 {
     $rows = ai_pilot_rows($world['id']);
-    $now = time();
+    $now = $atMs === null ? time() : intdiv($atMs, 1000);
+    $stamp = gmdate('Y-m-d\TH:i:s.000\Z', $now);
     for ($slot = $from; $slot < $to; $slot++) {
         if (!ai_plays_now($world['id'], $slot, $now)) {
             continue;
         }
-        $pilot = $rows[$slot] ?? create_ai_pilot($slot, iso_now());
+        $pilot = $rows[$slot] ?? create_ai_pilot($slot, $stamp);
         if ($slot < AGENCY_START) {
             $pilot['build']['name'] = AI_NAMES[$slot];
         }
         // Standard pilots have different habits: higher slots visit more often.
         $sessions = $slot < AGENCY_START ? 1 + intdiv($slot, 3) : 1;
         for ($i = 0; $i < $sessions; $i++) {
-            $result = ai_session($pilot, iso_now(), (float) $world['rate']);
+            $result = ai_session($pilot, $stamp, (float) $world['rate']);
             if ($result['action'] === 'rebirth') {
                 break;
             }
@@ -355,11 +356,12 @@ function advance_standard_ai(array $world): void
     }
 }
 
-function advance_agency_ai(array $world): void
+/** One training turn per minute. Cron passes earlier minutes to catch up between its runs. */
+function advance_agency_ai(array $world, ?int $atMs = null): void
 {
-    if (ai_lease($world['id'], 'agency', 60000)) {
+    if (ai_lease($world['id'], 'agency', 60000, $atMs)) {
         ensure_agency_rivals($world);
-        run_ai_slots($world, AGENCY_START, AI_LIMIT);
+        run_ai_slots($world, AGENCY_START, AI_LIMIT, $atMs);
     }
 }
 

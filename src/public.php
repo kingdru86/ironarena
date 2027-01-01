@@ -89,6 +89,13 @@ function api_hall_of_fame(): array
         throw new ApiError('Invalid ranking request.');
     }
     $active = worlds();
+    try {
+        foreach ($active as $w) {
+            advance_agency_ai($w);
+        }
+    } catch (Throwable $error) {
+        error_log((string) $error);
+    }
     $archives = [];
     foreach (query("SELECT * FROM servers WHERE is_active=0 AND mode IN ('seasonal','blitz') ORDER BY started_at DESC, id LIMIT 50")->fetchAll() as $old) {
         $archives[] = public_world($old + ['name' => WORLD_RULES[$old['mode']]['name']], true);

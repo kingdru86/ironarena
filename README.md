@@ -8,8 +8,7 @@ the original browser JavaScript; every rule that matters (loot, combat, rewards)
 Paste `docker-compose.yml` into your NAS app and deploy, then open `http://<nas-address>:8008`.
 Nothing to edit or copy: it downloads the code from this repository, creates the passwords once,
 sets up the database and checks for code updates every 5 minutes. The first start takes a few
-minutes. Changes to the compose file or the database tables need a redeploy (new tables are only
-created on an empty database).
+minutes. Changes to the compose file need a redeploy; code and new database tables apply by themselves.
 
 Deleting the project's volumes deletes all player data.
 Back up with: `docker compose exec db sh -c 'mariadb-dump -u ironclad -p"$(cat /secrets/db_password)" ironclad' > backup.sql`
@@ -25,10 +24,16 @@ ChatGPT Sites cannot run PHP or MySQL, so this edition needs a host such as your
 
 ## Cron jobs (the `cron` container)
 
-- every 5 minutes: `cron/worlds.php` rolls Seasonal (8 months) and Blitz (5 months) rounds over
+- every 5 minutes: `cron/worlds.php` rolls Seasonal (8 months) and Blitz (5 months) rounds over,
+  and gives the AI pilots and agency rivals their training turns
 - daily: `cron/cleanup.php` removes old login attempts, battle records and activity
 
 Round 1 of each timed world starts the day you first run it.
+
+## Administrator
+
+The account with username `kingdru` is the administrator; open **Account → Admin**. To use other
+accounts, set `ADMIN_USERS` (comma separated usernames) on the `web` service.
 
 ## The design
 
@@ -36,15 +41,14 @@ Page markup follows the original. `public/assets/css/` holds the original styles
 once with Tailwind, so the server needs no Node. Bootstrap 5 is loaded underneath them, so the
 original styles win. `public/game/` is copied unchanged.
 
-## Status
+## What is included
 
-Moved: home, sign in, sign up, account recovery page, server select, character select and
-creation, newspaper, garage, inventory, vault, trader, crafting, salvage, loadouts, rebirth,
-turn-based arena with rewards,
-Hall of Fame, Actives. The account with username `kingdru` is the administrator.
+Accounts, server and character select, newspaper, garage, inventory, vault, trader, crafting,
+salvage, loadouts, rebirth, turn-based and real-time arena with match records, Wastelands with
+dungeons and secrets, agency rivals and AI pilots, friendly multiplayer rooms, Hall of Fame,
+Actives, public robot profiles, world announcements and the full admin panel.
 
-Not moved yet: Wastelands, AI rivals, public robot profiles, admin tools, friendly multiplayer,
-the real-time arena's result recording, world announcements.
+Screens marked "setup" or "planned" in the admin panel are read-only there too.
 
 Different from the original: there is no "Continue with ChatGPT"; you sign in with a username or
 email and password.
