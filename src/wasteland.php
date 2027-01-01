@@ -46,11 +46,6 @@ const WL_ENEMIES = [
     'forbidden-wastes' => ['regular' => ['Abyssal Sentinel', 'Void Scavenger'], 'enhanced' => ['Radiant Abomination', 'Obsidian Reaver'], 'elite' => ['Black Gate Guardian'], 'boss' => ['Forsaken Warden']],
 ];
 
-function now_ms(): int
-{
-    return (int) floor(microtime(true) * 1000);
-}
-
 function iso_ms(int $ms): string
 {
     return gmdate('Y-m-d\TH:i:s', intdiv($ms, 1000)) . sprintf('.%03dZ', $ms % 1000);

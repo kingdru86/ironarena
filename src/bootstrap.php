@@ -12,6 +12,7 @@ require __DIR__ . '/news.php';
 require __DIR__ . '/public.php';
 require __DIR__ . '/wasteland.php';
 require __DIR__ . '/arena.php';
+require __DIR__ . '/ai.php';
 require __DIR__ . '/api/builds.php';
 require __DIR__ . '/api/items.php';
 require __DIR__ . '/api/battle.php';

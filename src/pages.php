@@ -59,7 +59,13 @@ function handle_page(string $path, string $method): void
             page('hall', ['title' => $royal, 'css' => 'hall', 'publicWorlds' => $public, 'initial' => is_string($_GET['world'] ?? null) ? $_GET['world'] : '']);
             return;
         case '/actives':
-            page('actives', ['title' => $royal, 'css' => 'actives', 'pilots' => active_pilots()]);
+            // Keeps the rivals moving if cron is late; leased, so it cannot pile up.
+            try {
+                array_map('advance_agency_ai', worlds());
+            } catch (Throwable $error) {
+                error_log((string) $error);
+            }
+            page('actives', ['title' => $royal, 'css' => 'actives', 'pilots' => active_pilots(), 'bots' => active_ai_pilots()]);
             return;
         case '/admin':
             $user ?? redirect('/login');
@@ -87,9 +93,6 @@ function handle_page(string $path, string $method): void
             page('discoveries', ['title' => $royal, 'css' => 'discoveries', 'worlds' => $all, 'server' => $server, 'clears' => $clears,
                 'rows' => $server ? discovery_records($server['id'], $clears) : []]);
             return;
-        case '/rivals':
-            notice_page('DISTRICT OFFLINE', 'This district has not been moved to the PHP version yet.', $user ? '/play' : '/', $user ? 'CONTINUE PLAYING' : 'RETURN HOME');
-            return;
     }
     if (str_starts_with($path, '/robots/')) {
         $robot = public_robot_profile(substr($path, 8));
@@ -101,7 +104,7 @@ function handle_page(string $path, string $method): void
     }
 
     $destination = ltrim($path, '/');
-    $known = in_array($path, ['/servers', '/characters', '/characters/create', '/play', '/wastelands'], true) || in_array($destination, DESTINATIONS, true);
+    $known = in_array($path, ['/servers', '/characters', '/characters/create', '/play', '/wastelands', '/rivals'], true) || in_array($destination, DESTINATIONS, true);
     if (!$known) {
         http_response_code(404);
         notice_page('NOT FOUND', 'That page does not exist.', '/', 'RETURN HOME');
@@ -152,6 +155,14 @@ function handle_page(string $path, string $method): void
         }
         page('wastelands', ['title' => $royal, 'css' => 'wastelands', 'script' => 'wastelands', 'serverId' => $world['id'],
             'nav' => from_json((string) file_get_contents(__DIR__ . '/../public/game/explore-nav.json'))]);
+        return;
+    }
+    if ($path === '/rivals') {
+        if (!$context) {
+            notice_page('SELECT A ROBOT', 'Choose a character before challenging a rival.', '/characters', 'Choose character');
+            return;
+        }
+        page('rivals', ['title' => $royal, 'css' => 'rivals', 'script' => 'rivals', 'serverId' => $world['id'], 'pilot' => (int) $context['pilot']]);
         return;
     }
     $context ?? redirect('/characters');

@@ -85,3 +85,8 @@ class ApiError extends RuntimeException
         parent::__construct($message);
     }
 }
+
+function now_ms(): int
+{
+    return (int) floor(microtime(true) * 1000);
+}

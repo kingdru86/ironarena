@@ -23,6 +23,12 @@ function api_presence(array $user): array
         ensure_presence_table();
         query('INSERT INTO presence(user_id,server_id,last_seen) VALUES (?,?,UTC_TIMESTAMP())
             ON DUPLICATE KEY UPDATE server_id=VALUES(server_id), last_seen=VALUES(last_seen)', [$user['id'], $user['server_id']]);
+        // A person being here also gives the named AI pilots in this world their turn.
+        try {
+            advance_standard_ai(world($user['server_id']));
+        } catch (Throwable $error) {
+            error_log((string) $error);
+        }
     }
     return ['ok' => true];
 }
