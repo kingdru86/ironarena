@@ -24,11 +24,6 @@ function set_play_context(int $userId, string $serverId, int $pilot, string $des
 }
 
 /** The real-time arena was replaced by turn combat; the game still asks for its record panel. */
-function api_match_history(): array
-{
-    $tiers = ['regular' => 0, 'elite' => 0, 'enhanced' => 0, 'boss' => 0, 'uber' => 0, 'world' => 0];
-    return ['matches' => [], 'record' => ['encounters' => 0, 'wins' => 0, 'losses' => 0, 'draws' => 0, 'totalDamage' => 0, 'fastestVictory' => null, 'tierKills' => $tiers, 'updatedAt' => null]];
-}
 
 function api_session(bool $active): array
 {

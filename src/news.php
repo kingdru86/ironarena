@@ -67,6 +67,20 @@ function news_activity(int $userId, string $serverId, int $pilot, string $charac
             $events[] = ['category' => 'fight', 'title' => $title, 'detail' => strtoupper($serverName) . ' · ' . strtoupper($state['regionName'] ?? 'ARENA') . ' · ' . strtoupper($state['tier']), 'amount' => null, 'unit' => null, 'occurred_at' => $row['updated_at']];
         }
     }
+    $matches = query('SELECT summary,created_at,loot_claimed_at FROM match_history WHERE user_id=? AND server_id=? AND pilot=? ORDER BY created_at DESC LIMIT 20', [$userId, $serverId, $pilot])->fetchAll();
+    $fightCount = count($fights);
+    foreach ($matches as $row) {
+        $m = from_json($row['summary']);
+        if (($m['characterId'] ?? null) !== $character) {
+            continue;
+        }
+        [$first, $second] = [$m['robots'][0]['name'], $m['robots'][1]['name']];
+        $title = [-1 => "$first and $second drew", 0 => "$first defeated $second", 1 => "$second defeated $first"][$m['winner']];
+        $detail = strtoupper($serverName) . ' · ' . strtoupper($m['mode']) . (isset($m['enemyTier']) ? ' · ' . strtoupper($m['enemyTier']) : '')
+            . " · {$m['score'][0]}–{$m['score'][1]}" . ($row['loot_claimed_at'] ? ' · Loot claimed' : '');
+        $events[] = ['category' => 'fight', 'title' => $title, 'detail' => $detail, 'amount' => null, 'unit' => null, 'occurred_at' => str_replace('T', ' ', substr($row['created_at'], 0, 19))];
+        $fightCount++;
+    }
     usort($events, fn($a, $b) => strcmp($b['occurred_at'], $a['occurred_at']));
-    return ['events' => array_slice($events, 0, 20), 'fightCount' => count($fights), 'income' => $income];
+    return ['events' => array_slice($events, 0, 20), 'fightCount' => $fightCount, 'income' => $income];
 }

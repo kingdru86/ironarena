@@ -166,6 +166,8 @@ function delete_character(int $userId, string $serverId, int $slot, string $conf
         if ($builds[$slot]['name'] !== $confirmName) {
             throw new ApiError('Type the character name exactly to confirm deletion.');
         }
+        $gone = [$userId, $serverId, $builds[$slot]['publicCharacterId'] ?? ''];
+        query('DELETE FROM combat_records WHERE user_id=? AND server_id=? AND character_id=?', $gone);
         $vault = take_vault($builds[$slot]);
         $builds[$slot] = null;
         $first = null;

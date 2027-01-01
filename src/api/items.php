@@ -18,7 +18,9 @@ function api_items(array $user, array $body): array
         if (empty($builds[$pilot]['inventoryV2'])) {
             throw new ApiError('Select an existing character.', 409);
         }
-        $result = apply_item_action($builds, $pilot, $body);
+        $result = ($body['action'] ?? null) === 'claim'
+            ? claim_match($user, $world, $builds, $pilot, $body)
+            : apply_item_action($builds, $pilot, $body);
         $revision = store_save($user['id'], $world['id'], $builds);
         record_item_activity($user['id'], $world['id'], $pilot, $builds[$pilot], $body, $result);
         $view = ($body['selectedOnly'] ?? false) === true ? character_payload($builds, $pilot) : ['builds' => $builds];
@@ -154,7 +156,6 @@ function apply_item_action(array &$builds, int $pilot, array $body): array
             Items::syncModels($build);
             $out['outcome'] = 'loadout-equipped';
             break;
-        case 'claim':
         case 'found':
             throw new ApiError('Equipment is earned from completed battles.', 422);
         default:
