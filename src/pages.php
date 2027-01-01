@@ -92,7 +92,11 @@ function handle_page(string $path, string $method): void
             return;
     }
     if (str_starts_with($path, '/robots/')) {
-        notice_page('DISTRICT OFFLINE', 'Public robot profiles have not been moved to the PHP version yet.', '/hall-of-fame', 'BACK TO HALL OF FAME');
+        $robot = public_robot_profile(substr($path, 8));
+        if (!$robot) {
+            http_response_code(404);
+        }
+        page('robot', ['title' => $royal, 'css' => 'robot', 'robot' => $robot]);
         return;
     }
 

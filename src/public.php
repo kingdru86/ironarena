@@ -27,8 +27,8 @@ function api_presence(array $user): array
     return ['ok' => true];
 }
 
-/** Every character in a world, best first. */
-function ranked_robots(string $serverId): array
+/** Every character and AI pilot in a world, best first. */
+function ranked_robots(string $serverId, int $limit = 500): array
 {
     $rows = [];
     foreach (query('SELECT user_id,payload,updated_at FROM saves WHERE server_id=?', [$serverId]) as $save) {
@@ -45,11 +45,23 @@ function ranked_robots(string $serverId): array
             ];
         }
     }
+    foreach (query('SELECT slot,state,last_action_at FROM ai_pilots WHERE server_id=?', [$serverId]) as $ai) {
+        $build = from_json($ai['state'])['build'] ?? null;
+        if (!empty($build['publicCharacterId'])) {
+            $rows[] = [
+                'publicCharacterId' => $build['publicCharacterId'], 'name' => mb_substr((string) $build['name'], 0, 18),
+                'archetype' => (string) $build['archetype'], 'frame' => HALL_FRAMES[$build['chassis'] ?? 0] ?? 'UNKNOWN',
+                'level' => (int) $build['progression']['level'], 'rebirth' => (int) ($build['progression']['rebirth'] ?? 0),
+                'battlePower' => Items::power($build), 'isAi' => true, 'userId' => 0, 'slot' => (int) $ai['slot'],
+                'updatedAt' => str_replace(['T', 'Z'], [' ', ''], substr($ai['last_action_at'], 0, 19)),
+            ];
+        }
+    }
     usort($rows, fn($a, $b) => [$b['battlePower'], $b['level'], $b['rebirth'], $a['publicCharacterId']] <=> [$a['battlePower'], $a['level'], $a['rebirth'], $b['publicCharacterId']]);
     foreach ($rows as $i => &$row) {
         $row['rank'] = $i + 1;
     }
-    return array_slice($rows, 0, 500);
+    return array_slice($rows, 0, $limit);
 }
 
 function public_world(array $row, bool $archived): array
@@ -144,4 +156,105 @@ function discovery_records(string $serverId, bool $clears): array
         : "SELECT IF(l.reveal_mode='global',l.name,'Uncharted anomaly') AS name,l.kind,l.region,d.callsign,d.character_name,d.discovered_at AS at
             FROM wl_discoveries d JOIN wl_locations l ON l.id=d.location_id WHERE d.server_id=? AND l.reveal_mode!='secret'
             ORDER BY d.discovered_at DESC,d.location_id LIMIT 100", [$serverId])->fetchAll();
+}
+
+const PUBLIC_PASSIVES = ['assault-calibration' => 'Assault Calibration', 'reactive-armor' => 'Reactive Armor', 'evasion-matrix' => 'Evasion Matrix'];
+const PUBLIC_SKILLS = ['shock-burst' => 'Shock Burst', 'repair-pulse' => 'Repair Pulse', 'phase-drive' => 'Phase Drive'];
+
+/** An explicit allow-list of what other players may see of a robot. */
+function public_robot_details(array $build): array
+{
+    $attributes = [];
+    foreach (['strength', 'intelligence', 'willpower', 'dexterity'] as $key) {
+        $attributes[$key] = $build['attributes'][$key] ?? null;
+    }
+    $equipment = [];
+    $worn = $build['inventoryV2']['equipped'] ?? [];
+    foreach (Items::SLOTS as $slot) {
+        $found = null;
+        foreach ($build['inventoryV2']['items'] ?? [] as $item) {
+            if ($item['slot'] === $slot && $item['id'] === ($worn[$slot] ?? null)) {
+                $found = [
+                    'name' => mb_substr((string) $item['name'], 0, 80), 'rarity' => strtoupper(Items::RARITIES[$item['rarity']] ?? 'Unknown'),
+                    'origin' => ($item['origin'] ?? '') === 'crafted' ? 'CRAFTED' : 'FOUND', 'rank' => $item['rank'] ?? null,
+                    'enhancement' => $item['enhancement'] ?? 0, 'endowment' => $item['endowment'] ?? 0, 'transmutations' => $item['transmutations'] ?? 0,
+                    'durability' => $item['durability'] ?? null, 'battlePower' => Items::itemBP($item),
+                    'base' => in_array($item['baseType'] ?? '', ['armor', 'damage'], true)
+                        ? ['type' => $item['baseType'] === 'armor' ? 'ARMOR' : 'WEAPON DAMAGE', 'value' => Items::baseValue($item)] : null,
+                    'affixes' => array_map(fn($a) => Items::affixInfo($item, $a), array_slice($item['affixes'] ?? [], 0, 6)),
+                    'gems' => array_map(fn($g) => $g ? ['name' => Items::gemName((string) $g['type']), 'rank' => $g['rank'] ?? 0] : null, array_slice($item['sockets'] ?? [], 0, 2)),
+                    'set' => ($item['set'] ?? null) === 'voidreign' ? 'VOIDREIGN' : null,
+                    'ability' => ($item['ability'] ?? null) === 'void-dominion' ? 'VOID DOMINION' : null,
+                ];
+                break;
+            }
+        }
+        $equipment[] = ['slot' => $slot, 'item' => $found];
+    }
+    return [
+        'className' => !empty($build['classId']) || !empty($build['archetype']) ? Items::className((string) ($build['archetype'] ?? '')) : 'Unclassified', 'attributes' => $attributes, 'equipment' => $equipment,
+        'power' => Items::powerBreakdown($build), 'stats' => Items::combatStats($build),
+        'attackType' => strtoupper(Items::weaponType($build)),
+        'passive' => PUBLIC_PASSIVES[$build['combat']['passive'] ?? ''] ?? 'Not configured',
+        'skill' => PUBLIC_SKILLS[$build['combat']['skill'] ?? ''] ?? 'Not configured',
+    ];
+}
+
+function public_robot_profile(string $publicId): ?array
+{
+    if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $publicId)) {
+        return null;
+    }
+    $needle = '%' . $publicId . '%';
+    $serverId = null;
+    foreach (query('SELECT server_id,payload FROM saves WHERE payload LIKE ?', [$needle]) as $save) {
+        foreach (from_json($save['payload']) as $build) {
+            if (($build['publicCharacterId'] ?? null) === $publicId) {
+                $serverId = $save['server_id'];
+                $match = $build;
+            }
+        }
+    }
+    if (!$serverId) {
+        foreach (query('SELECT server_id,state FROM ai_pilots WHERE state LIKE ?', [$needle]) as $ai) {
+            $state = from_json($ai['state']);
+            if (($state['build']['publicCharacterId'] ?? null) === $publicId) {
+                $serverId = $ai['server_id'];
+                $match = $state['build'];
+                $aiState = $state;
+            }
+        }
+    }
+    if (!$serverId) {
+        return null;
+    }
+    $entry = null;
+    foreach (ranked_robots($serverId, PHP_INT_MAX) as $row) {
+        if ($row['publicCharacterId'] === $publicId) {
+            $entry = $row;
+        }
+    }
+    $server = query('SELECT * FROM servers WHERE id=?', [$serverId])->fetch();
+    if (!$entry || !$server) {
+        return null;
+    }
+    $world = public_world($server + ['name' => WORLD_RULES[$server['mode']]['name']], !$server['is_active']);
+
+    $record = null;
+    if ($entry['isAi']) {
+        $count = fn(string $key) => max(0, (int) ($aiState[$key] ?? 0));
+        $wins = $count('wins');
+        $record = ['encounters' => max($count('encounters'), $wins + $count('losses') + $count('draws')), 'wins' => $wins,
+            'losses' => $count('losses'), 'draws' => $count('draws'), 'totalDamage' => null, 'fastestVictory' => null,
+            'tierKills' => ['regular' => $wins, 'elite' => 0, 'enhanced' => 0, 'boss' => 0, 'uber' => 0, 'world' => 0]];
+    } elseif ($row = query('SELECT * FROM combat_records WHERE user_id=? AND server_id=? AND character_id=?', [$entry['userId'], $serverId, $publicId])->fetch()) {
+        $record = ['encounters' => (int) $row['encounters'], 'wins' => (int) $row['wins'], 'losses' => (int) $row['losses'], 'draws' => (int) $row['draws'],
+            'totalDamage' => (float) $row['total_damage'], 'fastestVictory' => $row['fastest_victory'] === null ? null : (float) $row['fastest_victory'],
+            'tierKills' => ['regular' => (int) $row['regular_kills'], 'elite' => (int) $row['elite_kills'], 'enhanced' => (int) $row['enhanced_kills'],
+                'boss' => (int) $row['boss_kills'], 'uber' => (int) $row['uber_kills'], 'world' => (int) $row['world_kills']]];
+    }
+    return $entry + [
+        'world' => $world, 'cellNumber' => $entry['isAi'] ? null : 999999 + $entry['userId'],
+        'details' => public_robot_details($match), 'combatRecord' => $record,
+    ];
 }

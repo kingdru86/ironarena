@@ -124,6 +124,19 @@ final class Items
         return (self::CLASSES[$archetype] ?? self::CLASSES['strength'])[0];
     }
 
+    public static function weaponType(array $build): string
+    {
+        $model = in_array($build['weapon'] ?? 0, [0, 1, 2], true) ? $build['weapon'] ?? 0 : 0;
+        $worn = $build['inventoryV2']['equipped']['weapon'] ?? null;
+        $kind = null;
+        foreach ($build['inventoryV2']['items'] ?? [] as $item) {
+            if ($item['id'] === $worn) {
+                $kind = $item['weaponKind'] ?? null;
+            }
+        }
+        return ($kind && isset(self::WEAPONS[$kind]) ? $kind : ['pulse', 'rail', 'scatter'][$model]) === 'pulse' ? 'lightning' : 'physical';
+    }
+
     // ---- Progression ----
 
     public static function xpRequired(int $level): int
@@ -228,6 +241,34 @@ final class Items
     {
         $enhancement = 1 + max(0, min(12, $item['enhancement'] ?? 0)) * .01;
         return self::round2($item['baseValue'] * $enhancement * 1.1 ** $item['transmutations']);
+    }
+
+    private const AFFIX_NAMES = [
+        'life' => 'Maximum Life', 'reduction' => 'Damage Reduction', 'critical' => 'Critical Strike Damage', 'fire' => 'Fire Resistance',
+        'lightning' => 'Lightning Resistance', 'plating' => 'Armor', 'force' => 'Attack Damage', 'precision' => 'Critical Strike Chance',
+        'haste' => 'Attack Speed', 'evasion' => 'Dodge Chance', 'block' => 'Block Chance', 'cooldown' => 'Cooldown Reduction', 'capacity' => 'Maximum Energy',
+        'efficiency' => 'Energy Cost Reduction', 'generation' => 'Energy Generation', 'recovery' => 'Life on Hit', 'scavenging' => 'Life on Kill',
+        'retaliation' => 'Thorns', 'fortune' => 'Lucky Hit Bonus', 'exposure' => 'Vulnerable Damage Bonus', 'physicalWard' => 'Physical Resistance',
+        'mobility' => 'Movement Speed', 'repairBoost' => 'Healing Bonus', 'strength' => 'Strength', 'intelligence' => 'Intelligence',
+        'willpower' => 'Willpower', 'dexterity' => 'Dexterity', 'hp' => 'Maximum Life', 'armor' => 'Armor', 'damage' => 'Base Damage',
+        'speed' => 'Movement Speed', 'crit' => 'Critical Chance', 'dodge' => 'Dodge Chance', 'resist' => 'All Resistance', 'regen' => 'Energy / sec',
+        'heal' => 'Healing', 'attackSpeed' => 'Attack Speed', 'overpower' => 'Overpower Damage',
+    ];
+    private const GEM_NAMES = ['legacy' => 'Legacy Super Gem', 'core' => 'Offense Pearl Core', 'matrix' => 'Defense Trillion Matrix', 'circuit' => 'Utility Rose Circuit'];
+
+    /** Display name, boosted value and unit of one affix. */
+    public static function affixInfo(array $item, array $affix): array
+    {
+        $type = (string) ($affix['type'] ?? '');
+        $unit = self::AFFIXES[$type][1] ?? (in_array($type, ['crit', 'dodge', 'resist', 'heal', 'attackSpeed', 'overpower'], true) ? '%' : '');
+        $factor = (1 + ($item['endowment'] ?? 0) * .04) * 1.1 ** ($item['transmutations'] ?? 0);
+        return ['name' => self::AFFIX_NAMES[$type] ?? 'Unknown affix', 'value' => self::round2(($affix['value'] ?? 0) * $factor),
+            'greater' => !empty($affix['ga']), 'tempered' => !empty($affix['tempered']), 'unit' => $unit];
+    }
+
+    public static function gemName(string $type): string
+    {
+        return self::GEM_NAMES[$type] ?? 'Unknown gem';
     }
 
     private static function affix(array $item, string $type): array
