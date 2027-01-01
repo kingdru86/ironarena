@@ -1,0 +1,2 @@
+*/5 * * * * php /app/cron/worlds.php
+17 4 * * * php /app/cron/cleanup.php

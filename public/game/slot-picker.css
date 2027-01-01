@@ -1,0 +1,40 @@
+/* A full-size picker independent of the scaled three-column character sheet. */
+dialog.robot-equip-picker{position:fixed;inset:0;transform:none;margin:auto;width:min(400px,calc(100% - 28px));max-width:400px;max-height:min(640px,calc(100dvh - 32px));padding:18px;border:1px solid #c08a60;border-radius:14px;background:linear-gradient(145deg,#202b36,#101720);color:#eef1f4;box-shadow:0 24px 80px #000b;overflow:auto;overscroll-behavior:contain}
+dialog.robot-equip-picker::backdrop{background:#05090dc9;backdrop-filter:blur(4px)}
+dialog.robot-equip-picker .equip-picker-head{font-size:14px;margin-bottom:4px;gap:12px}
+dialog.robot-equip-picker .equip-picker-head button{width:44px;height:44px;border-radius:8px;flex:none;background:#ffffff08}
+dialog.robot-equip-picker .slot-picker-hint{font-size:12px;line-height:1.5;margin:0 0 12px;padding:0;color:#a9bacb}
+dialog.robot-equip-picker .equip-picker-item{min-height:72px;padding:10px;border-radius:9px;border-left:3px solid var(--item-color);gap:10px}
+dialog.robot-equip-picker .equip-picker-item:disabled{opacity:1;cursor:default;background:#122322;border-color:#355a4d}
+dialog.robot-equip-picker .equip-picker-item:not(:disabled):hover{background:#303e4b;border-color:#f0ad73}
+dialog.robot-equip-picker .equip-picker-item>span{flex:1;white-space:normal;overflow-wrap:anywhere;font-size:13px;font-weight:600;color:var(--item-color)}
+dialog.robot-equip-picker .equip-picker-item small{font-size:10px;line-height:1.4;font-weight:400}
+dialog.robot-equip-picker .equip-picker-item b{font-size:10px;flex:none}
+dialog.robot-equip-picker .picker-art{display:grid;place-items:center;width:40px;height:46px;flex:none}
+dialog.robot-equip-picker .component-art{width:40px;height:46px}
+dialog.robot-equip-picker .picker-stars{color:#d99dff;letter-spacing:2px}
+dialog.robot-equip-picker #slotPickerStatus{padding:0;margin:10px 0;font-size:12px;color:#f4c48d;line-height:1.5}
+dialog.robot-equip-picker #slotPickerStatus:empty{display:none}
+dialog.robot-equip-picker .equip-picker-open{min-height:44px;margin-top:12px;font-size:12px;border-radius:8px;color:#f7dab8}
+#garage .robot-equip-box:focus-visible{outline:3px solid #f5c890;outline-offset:3px}
+
+/* Inspect equipment without changing the selected item or triggering equip. */
+dialog.robot-equip-picker .equip-picker-row{display:flex;align-items:stretch;gap:6px;margin:7px 0}
+dialog.robot-equip-picker .equip-picker-row .equip-picker-item{flex:1;min-width:0;margin:0}
+dialog.robot-equip-picker .equip-picker-inspect{flex:none;align-self:stretch;min-width:65px;padding:8px;border:1px solid #627789;border-radius:8px;background:#253646;color:#ddedfb;font:700 10px ui-monospace,monospace;cursor:pointer}
+dialog.robot-equip-picker .equip-picker-inspect:hover,dialog.robot-equip-picker .equip-picker-inspect:focus-visible{border-color:#f0ad73;color:#fff}
+dialog.item-detail-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(420px,calc(100vw - 20px));max-width:420px;max-height:calc(100dvh - 24px);padding:10px;border:1px solid #bd946e;border-radius:12px;background:#121921;color:#f2f2f2;box-shadow:0 25px 90px #000d;overflow:auto;overscroll-behavior:contain}
+dialog.item-detail-dialog::backdrop{background:#05090dd9;backdrop-filter:blur(3px)}
+.item-detail-heading{position:sticky;top:-10px;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 12px;margin:-10px -10px 10px;background:#1a2632;border-bottom:1px solid #45596b;color:#f5c891;font:700 12px ui-monospace,monospace;letter-spacing:.08em}
+.item-detail-heading button{width:44px;height:44px;flex:none;border:1px solid #51687b;border-radius:8px;background:#293848;color:#fff;font-size:23px;cursor:pointer}
+.item-detail-content{min-width:0}
+.item-detail-content .loot-card{max-width:100%;box-sizing:border-box}
+.item-detail-comparison{margin-top:14px;font-size:12px}
+.item-detail-actions{position:sticky;bottom:-10px;z-index:2;display:flex;gap:8px;padding:12px 2px;background:#121921;border-top:1px solid #45596b}
+.item-detail-actions button{width:100%;min-height:44px}
+.item-detail-actions button:disabled{opacity:.5;cursor:not-allowed}
+.item-detail-message{min-height:1.5em;margin:4px 2px 0;color:#f5c891;font-size:12px}
+.item-hover-preview{position:fixed;inset:auto;margin:0;z-index:2147483647;box-sizing:border-box;max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;background:#131b25;color:#f2f2f2;border:1px solid #b48a68;border-radius:9px;box-shadow:0 18px 65px #000e}
+.item-hover-preview[hidden]{display:none!important}
+.item-hover-preview .loot-card{box-sizing:border-box;width:100%;max-width:100%;transform-origin:top left}
+@media (hover:none){.item-hover-preview{display:none!important}}

@@ -1,0 +1,106 @@
+# Paste this into your NAS app and deploy. Nothing to edit, no files to copy.
+x-app: &app
+  DB_HOST: db
+  DB_NAME: ironclad
+  DB_USER: ironclad
+  ONE_ACCOUNT_PER_IP: "1"
+  TRUST_PROXY: "0"
+
+services:
+  # Gets the code from GitHub, makes the passwords once, then checks for updates every 5 minutes.
+  code:
+    image: alpine/git
+    restart: unless-stopped
+    volumes:
+      - code:/app
+      - initdb:/initdb
+      - secrets:/secrets
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        [ -d /app/.git ] || git clone --depth 1 -b main https://github.com/kingdru86/ironarena.git /app
+        cp /app/sql/schema.sql /initdb/schema.sql
+        chmod -R a+rX /app /initdb
+        if [ ! -f /secrets/env ]; then
+          random() { tr -dc A-Za-z0-9 </dev/urandom | head -c 40; }
+          pass=$$(random)
+          printf '%s' "$$pass" > /secrets/db_password
+          printf 'DB_PASSWORD=%s\nAPP_SECRET=%s\n' "$$pass" "$$(random)" > /secrets/env
+        fi
+        touch /tmp/ready
+        while sleep 300; do
+          git -C /app fetch --depth 1 origin main && git -C /app reset --hard FETCH_HEAD || echo "update check failed"
+        done
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 5s
+      retries: 60
+
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ironclad
+      MARIADB_USER: ironclad
+      MARIADB_PASSWORD_FILE: /secrets/db_password
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db-data:/var/lib/mysql
+      - initdb:/docker-entrypoint-initdb.d:ro
+      - secrets:/secrets:ro
+    depends_on:
+      code:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  web:
+    image: php:8.3-apache
+    restart: unless-stopped
+    ports:
+      - "8008:80"
+    environment: *app
+    volumes: &files
+      - code:/app:ro
+      - secrets:/secrets:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        php -m | grep -q pdo_mysql || docker-php-ext-install pdo_mysql
+        a2enmod -q rewrite
+        sed -ri 's!/var/www/html!/app/public!g' /etc/apache2/sites-available/*.conf
+        printf '<Directory /app/public>\n AllowOverride All\n Require all granted\n</Directory>\nServerTokens Prod\n' > /etc/apache2/conf-enabled/ironclad.conf
+        printf 'expose_php=Off\ndisplay_errors=Off\nlog_errors=On\n' > /usr/local/etc/php/conf.d/ironclad.ini
+        set -a; . /secrets/env; set +a
+        exec apache2-foreground
+    depends_on: &ready
+      code:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+
+  cron:
+    image: php:8.3-apache
+    restart: unless-stopped
+    environment: *app
+    volumes: *files
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        php -m | grep -q pdo_mysql || docker-php-ext-install pdo_mysql
+        command -v cron >/dev/null || { apt-get update && apt-get install -y --no-install-recommends cron; }
+        set -a; . /secrets/env; set +a
+        exec sh /app/docker/cron.sh
+    depends_on: *ready
+
+volumes:
+  code:
+  initdb:
+  secrets:
+  db-data:

@@ -1,0 +1,14 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/support.php';
+require __DIR__ . '/Items.php';
+require __DIR__ . '/Combat.php';
+require __DIR__ . '/worlds.php';
+require __DIR__ . '/auth.php';
+require __DIR__ . '/roster.php';
+require __DIR__ . '/news.php';
+require __DIR__ . '/api/builds.php';
+require __DIR__ . '/api/items.php';
+require __DIR__ . '/api/battle.php';
+require __DIR__ . '/api/misc.php';

@@ -1,0 +1,4 @@
+/* Bootstrap sits in the lowest cascade layer, so the IRONCLAD styles always win over it. */
+@layer bootstrap, properties, theme, base, components, utilities;
+@import url("/vendor/bootstrap.min.css") layer(bootstrap);
+@layer bootstrap { legend { float: none; width: auto; } legend + * { clear: none; } }
