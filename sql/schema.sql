@@ -4,10 +4,14 @@ CREATE TABLE IF NOT EXISTS users (
   username VARCHAR(18) NOT NULL UNIQUE,
   email VARCHAR(254) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
-  ip_hash CHAR(64) NULL UNIQUE,
+  ip_hash CHAR(64) NULL,
   server_id VARCHAR(32) NULL,
   created_at DATETIME NOT NULL
 ) ENGINE=InnoDB;
+
+-- Older installs allowed one account per address through a unique index.
+ALTER TABLE users DROP INDEX IF EXISTS ip_hash;
+CREATE INDEX IF NOT EXISTS users_ip ON users (ip_hash);
 
 CREATE TABLE IF NOT EXISTS servers (
   id VARCHAR(32) PRIMARY KEY,

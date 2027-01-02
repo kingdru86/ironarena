@@ -3,7 +3,7 @@ x-app: &app
   DB_HOST: db
   DB_NAME: ironclad
   DB_USER: ironclad
-  ONE_ACCOUNT_PER_IP: "1"
+  ACCOUNTS_PER_IP: "5"
   TRUST_PROXY: "0"
 
 services:

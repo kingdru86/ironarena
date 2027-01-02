@@ -54,6 +54,13 @@ function ip_hash(): string
     return hash_hmac('sha256', $address, env('APP_SECRET', 'change-me'));
 }
 
+/** Accounts each connection address may register; 0 means no limit. */
+function accounts_per_ip(): int
+{
+    // ONE_ACCOUNT_PER_IP=0 in an older compose file still switches the limit off.
+    return env('ONE_ACCOUNT_PER_IP', '1') === '0' ? 0 : max(0, (int) env('ACCOUNTS_PER_IP', '5'));
+}
+
 function register_account(array $body): void
 {
     $username = is_string($body['username'] ?? null) && preg_match('/^[A-Za-z][A-Za-z0-9_-]{2,17}$/D', $body['username']) ? strtolower($body['username'])
@@ -66,21 +73,32 @@ function register_account(array $body): void
     if (!is_string($password) || mb_strlen($password) < 15 || mb_strlen($password) > 128) {
         throw new ApiError('Use a password of 15–128 characters.');
     }
-    $ip = env('ONE_ACCOUNT_PER_IP', '1') === '1' ? ip_hash() : null;
-    if ($ip && query('SELECT 1 FROM users WHERE ip_hash=?', [$ip])->fetch()) {
-        throw new ApiError('Only one game account can be registered from this IP address.', 409);
+    $limit = accounts_per_ip();
+    $ip = $limit ? ip_hash() : null;
+    // One registration at a time per address, so parallel requests cannot pass the limit.
+    $lock = $ip ? 'register_' . substr($ip, 0, 40) : null;
+    if ($lock && !query('SELECT GET_LOCK(?, 10)', [$lock])->fetchColumn()) {
+        throw new ApiError('Registration is busy. Try again.', 409);
     }
     $callsign = strtoupper($username);
     try {
+        if ($ip && query('SELECT COUNT(*) FROM users WHERE ip_hash=?', [$ip])->fetchColumn() >= $limit) {
+            throw new ApiError("Only $limit game accounts can be registered from this IP address.", 409);
+        }
         query('INSERT INTO users(callsign,username,email,password_hash,ip_hash,created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP())',
             [$callsign, $username, $email, password_hash($password, PASSWORD_ARGON2ID), $ip]);
+        $userId = (int) db()->lastInsertId();
     } catch (PDOException $error) {
         if ($error->getCode() === '23000') {
             throw new ApiError('That username or email is already registered.', 409);
         }
         throw $error;
+    } finally {
+        if ($lock) {
+            query('SELECT RELEASE_LOCK(?)', [$lock]);
+        }
     }
-    sign_in((int) db()->lastInsertId());
+    sign_in($userId);
     record_activity((int) $_SESSION['uid'], 'account', 'Pilot account registered', "$callsign entered IRONCLAD");
 }
 

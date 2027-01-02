@@ -16,9 +16,9 @@ Back up with: `docker compose exec db sh -c 'mariadb-dump -u ironclad -p"$(cat /
 Put an HTTPS reverse proxy in front before letting anyone outside your home network play, and
 set `TRUST_PROXY` to `"1"` (only behind a proxy: otherwise players could fake their address).
 
-As in the original, each connection address can register one account. To let several people on
-your home network sign up, set `ONE_ACCOUNT_PER_IP` to `"0"` in the compose file. Some NAS Docker setups show every visitor
-with the same address, which has the same effect.
+Each connection address can register up to 5 accounts (`ACCOUNTS_PER_IP` in the compose file;
+`0` means no limit). Some NAS Docker setups show every visitor with the same address, in which
+case the 5 are shared by everyone.
 
 ChatGPT Sites cannot run PHP or MySQL, so this edition needs a host such as your NAS.
 
