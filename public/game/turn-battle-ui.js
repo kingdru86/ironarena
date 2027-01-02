@@ -2,7 +2,7 @@
 (function(){
  const $=id=>document.getElementById(id),battle=$('battle');
  if(!battle)return;
- let current=null,lastFight=null,pending=false,submenu='',chosenTier='regular',chosenDifficulty='veteran',chosenProfile=null;
+ let current=null,held=null,lastFight=null,pending=false,submenu='',chosenTier='regular',chosenDifficulty='veteran',chosenProfile=null;
  const serverId=new URLSearchParams(location.search).get('server');
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const number=v=>Math.round(v||0).toLocaleString();
@@ -27,7 +27,7 @@
   </section>
   <aside class="tb-panel tb-enemy"><div class="tb-panel-title">ENEMY ROBOT</div><div id="tbEnemy"></div></aside>
  </div>
- <div class="tb-setup"><label>ENEMY CLASS <select id="tbTier"><option value="regular">Regular</option><option value="elite">Elite</option><option value="enhanced">Enhanced</option><option value="boss">Boss</option><option value="uber">Uber Boss</option><option value="world">World Boss</option></select></label><label>DIFFICULTY <select id="tbDifficulty"><option value="rookie">Rookie</option><option value="veteran" selected>Veteran</option><option value="elite">Elite</option></select></label><button class="primary" id="tbStart">START NEW ENCOUNTER</button><button class="outline" id="tbLast">VIEW LAST FIGHT</button><button class="outline" id="tbBack">← GARAGE</button></div>`;
+ <div class="tb-setup"><label>ENEMY CLASS <select id="tbTier"><option value="regular">Regular</option><option value="elite">Elite</option><option value="enhanced">Enhanced</option><option value="boss">Boss</option><option value="uber">Uber Boss</option><option value="world">World Boss</option></select></label><label>DIFFICULTY <select id="tbDifficulty"><option value="rookie">Rookie</option><option value="veteran" selected>Veteran</option><option value="elite">Elite</option></select></label><button class="primary" id="tbStart">START NEW ENCOUNTER</button><button class="outline" id="tbResume">RESUME FIGHT</button><button class="outline" id="tbLast">VIEW LAST FIGHT</button><button class="outline" id="tbBack">← GARAGE</button></div>`;
  battle.insertBefore(root,battle.querySelector('.hud'));
  const eventKinds={critical:'tb-critical',trait:'tb-trait',heal:'tb-heal',status:'tb-status',attack:'tb-attack',system:'tb-system',dodge:'tb-dodge',item:'tb-item',skill:'tb-skill'};
  const percent=(v,max)=>Math.max(0,Math.min(100,100*(v||0)/(max||1)));
@@ -49,12 +49,15 @@
   context.clearRect(0,0,canvas.width,canvas.height);
   const playerBuild=typeof builds!=='undefined'&&typeof pilot!=='undefined'?builds[pilot]:null;
   const model=enemy?{chassis:2,head:0,weapon:1,drive:2,gear:{shoulders:0,arms:0,hands:0,legs:0,reactor:0,module:0},color:'#4b4754',accent:'#f35b66'}:playerBuild;
+  const look=enemy&&window.IroncladAI?.profiles[current?.enemy?.profile];
+  if(look)Object.assign(model,{chassis:look.chassis,head:look.head,weapon:look.weapon,drive:look.drive,color:look.color,accent:look.accent});
   if(typeof robot==='function'&&model){try{robot(context,model,140,91,1.75,0,0,false);return;}catch{}}
   context.fillStyle=enemy?'#f35b66':'#a077ef';context.textAlign='center';context.font='74px serif';context.fillText('⬡',140,110);
  }
  function show(){
   const b=current;
   $('tbLast').hidden=!lastFight||b!==null;
+  $('tbResume').hidden=!held||b!==null;$('tbResume').textContent=held&&held.status!=='active'?'CLAIM LAST VICTORY':'RESUME FIGHT';
   $('tbPlayer').innerHTML=panel(b?.player);$('tbEnemy').innerHTML=panel(b?.enemy);
   $('tbTurn').textContent=b?'TURN '+b.turn+' · '+b.tier.toUpperCase():'NO ACTIVE BATTLE';
   $('tbRound').textContent=b?'PVE · '+b.difficulty.toUpperCase():'';
@@ -75,13 +78,11 @@
   const el=$('tbSubmenu'),active=current?.status==='active';
   if(!active){el.innerHTML='';return;}
   if(submenu==='skill'){
-   const technique=window.IroncladTurnCombat?.classTechniques?.[current.player.classId];
-   const classButton=technique?'<button data-tb-choice="class-technique">✦ '+esc(technique.name)+' <small>'+technique.cost+' energy · '+esc(current.player.className)+'</small></button>':'';
-   el.innerHTML=classButton+'<button data-tb-choice="shock-burst">⚡ Shock Burst <small>25 energy</small></button><button data-tb-choice="repair-pulse">✚ Repair Pulse <small>20 energy</small></button><button data-tb-choice="phase-drive">◇ Phase Drive <small>15 energy</small></button><button data-tb-choice="guard">⬡ Guard <small>Reduce next hit</small></button>';
+   el.innerHTML=(current.skills||[]).map(k=>'<button data-tb-choice="'+esc(k.id)+'" data-cost="'+k.cost+'">✦ '+esc(k.name)+' <small>'+(k.cost?k.cost+' Energy':'Free')+' · '+esc(k.effect)+'</small></button>').join('');
   }
   else if(submenu==='item')el.innerHTML='<button data-tb-choice="repair"><img src="assets/repair-kit.svg?v=165" alt=""> Repair Kit <small>'+current.player.supplies.repair+' left</small></button><button data-tb-choice="energy"><img src="assets/energy-cell.svg?v=165" alt=""> Energy Cell <small>'+current.player.supplies.energy+' left</small></button>';
   else el.innerHTML='';
-  el.querySelectorAll('button').forEach(x=>{const cost=x.dataset.tbChoice==='class-technique'?(window.IroncladTurnCombat?.classTechniques?.[current.player.classId]?.cost||0):({'shock-burst':25,'repair-pulse':20,'phase-drive':15})[x.dataset.tbChoice]||0;const supply=x.dataset.tbChoice==='repair'?current.player.supplies.repair:x.dataset.tbChoice==='energy'?current.player.supplies.energy:1;x.disabled=pending||current.player.energy<cost||supply<=0;});
+  el.querySelectorAll('button').forEach(x=>{const cost=Number(x.dataset.cost||0);const supply=x.dataset.tbChoice==='repair'?current.player.supplies.repair:x.dataset.tbChoice==='energy'?current.player.supplies.energy:1;x.disabled=pending||current.player.energy<cost||supply<=0;});
  }
  function message(value){$('tbAlert').textContent=value||'';}
  async function call(payload){
@@ -93,22 +94,47 @@
   }catch(error){message(error.message);return null;}
   finally{pending=false;show();}
  }
+ const unfinished=b=>Boolean(b)&&(b.status==='active'||(b.outcome==='victory'&&!b.claimed));
  async function load(){
-  try{const response=await fetch('/api/turn-battle'+(serverId?'?serverId='+encodeURIComponent(serverId):''),{credentials:'same-origin',cache:'no-store'});const result=await response.json();if(!response.ok)throw Error(result.error||'Could not load battle.');const found=result.battle,waiting=found&&(found.status==='active'||(found.outcome==='victory'&&!found.claimed));current=waiting?found:null;lastFight=waiting?null:found;show();if(waiting)message(found.status==='active'?'Resuming your unfinished fight. Finish it or run before starting another.':'Claim your last victory before starting another fight.');return;}catch(error){current=null;lastFight=null;message(error.message);}show();
+  try{const response=await fetch('/api/turn-battle'+(serverId?'?serverId='+encodeURIComponent(serverId):''),{credentials:'same-origin',cache:'no-store'});const result=await response.json();if(!response.ok)throw Error(result.error||'Could not load battle.');const found=result.battle;
+   // Only the fight already on screen stays there; anything else waits behind its own button.
+   held=null;lastFight=null;
+   if(found&&current&&found.id===current.id)current=found;
+   else{current=null;if(unfinished(found))held=found;else lastFight=found;}
+   show();
+   if(held)message(held.status==='active'?'You have an unfinished fight against '+held.enemy.name+'. Resume it, or pick a new one.':'You have an unclaimed victory over '+held.enemy.name+'.');
+  }catch(error){current=null;held=null;lastFight=null;message(error.message);show();}
  }
- async function deploy(){const chosenPilot=typeof pilot==='number'?pilot:0;const result=await call({action:'start',pilot:chosenPilot,tier:$('tbTier').value,difficulty:$('tbDifficulty').value,...(chosenProfile?{profile:chosenProfile}:{})});if(result?.resumed)message('You still have an unfinished fight, so it was resumed instead. Finish it, claim it or run to start a new one.');}
+ async function deploy(){
+  if(pending)return;
+  const open_=held||(unfinished(current)?current:null);
+  let claimed='';
+  if(open_){
+   if(open_.status==='active'){
+    if(!confirm('You have an unfinished fight against '+open_.enemy.name+'. OK ends it with no rewards and starts the new fight. Cancel keeps it.'))return;
+    if(!await call({action:'turn',battleId:open_.id,version:open_.version,command:'run'}))return;
+   }else{
+    current=open_;if(!await claim())return;claimed=$('tbAlert').textContent+' ';
+   }
+   held=null;
+  }
+  const chosenPilot=typeof pilot==='number'?pilot:0;
+  const result=await call({action:'start',pilot:chosenPilot,tier:$('tbTier').value,difficulty:$('tbDifficulty').value,...(chosenProfile?{profile:chosenProfile}:{})});
+  if(result)message(result.resumed?'Your unfinished fight was resumed. Finish it or run before starting a new one.':claimed);
+ }
  async function act(command,choice){if(!current||current.status!=='active'||pending)return;await call({action:'turn',battleId:current.id,version:current.version,command,choice});}
- async function claim(){if(!current||pending)return;const result=await call({action:'claim',battleId:current.id,version:current.version});if(result?.reward){if(typeof loadCloud==='function')await loadCloud();const item=result.reward.item;message('Claimed '+number(result.reward.xp)+' XP, '+number(result.reward.credits)+' Credits, and '+item.rarity+' '+item.name+' (iLvl '+item.itemLevel+').'+(item.hiddenTrait?' Hidden Trait found!':''));}}
+ async function claim(){if(!current||pending)return;const result=await call({action:'claim',battleId:current.id,version:current.version});if(result?.reward){if(typeof loadCloud==='function')await loadCloud();const item=result.reward.item;message('Claimed '+number(result.reward.xp)+' XP, '+number(result.reward.credits)+' Credits, and '+item.rarity+' '+item.name+' (iLvl '+item.itemLevel+').'+(item.hiddenTrait?' Hidden Trait found!':''));}return result;}
  function open(){
   ['garage','explore','help'].forEach(id=>$(id)?.classList.add('hidden'));
   battle.classList.remove('hidden');battle.classList.add('turn-active');
   document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page==='battle'));
-  root.hidden=false;return load();
+  root.hidden=false;current=null;return load();
  }
  function leave(){battle.classList.remove('turn-active');root.hidden=true;}
  root.querySelector('#tbActions').addEventListener('click',e=>{const button=e.target.closest('[data-tb-command]');if(!button||button.disabled)return;const action=button.dataset.tbCommand;if(action==='attack'||action==='run'){if(action==='run'&&!confirm('Run from this PvE encounter? You will receive no rewards.'))return;act(action);}else{submenu=submenu===action?'':action;showSubmenu();}});
  root.querySelector('#tbSubmenu').addEventListener('click',e=>{const button=e.target.closest('[data-tb-choice]');if(!button||button.disabled)return;act(submenu,button.dataset.tbChoice);});
  $('tbStart').onclick=deploy;
+ $('tbResume').onclick=()=>{if(!held||pending)return;current=held;held=null;message('');show();};
  $('tbLast').onclick=()=>{if(!lastFight||pending)return;current=lastFight;show();message('This fight is over.');};
  $('tbBack').onclick=()=>{leave();document.querySelector('[data-page="garage"]')?.click();};
  // Capture requests before the legacy real-time arena handlers run.
@@ -121,7 +147,7 @@
   if(picked){$('tbTier').value=target.id==='enemyHuntStart'?$('enemyTier')?.value||'regular':'regular';$('tbDifficulty').value=$('npcDifficulty')?.value||'veteran';chosenProfile=$('npcProfile')?.value||null;}
   else chosenProfile=null;
   const ready=open();
-  if(picked)ready.then(()=>{if(!current)deploy();});
+  if(picked)ready.then(deploy);
  },true);
  document.addEventListener('click',event=>{
   const target=event.target.closest?.('[data-page="garage"],[data-page="explore"],[data-page="help"],#back');
@@ -130,5 +156,12 @@
  root.hidden=true;
  for(const [id,label] of Object.entries({trainingStart:'TRAINING · COMING SOON',gauntletStart:'GAUNTLET · COMING SOON',controlNpc:'CONTROL · COMING SOON',battleRoyaleStart:'BATTLE ROYALE · COMING SOON'})){
   const button=$(id);if(button){button.disabled=true;button.textContent=label;button.title='This mode is not yet available in turn-based combat.';}
+ }
+ const launch=document.querySelector('.launch');
+ const soon=['trainingStart','gauntletStart','controlNpc','battleRoyaleStart'].map(id=>$(id)?.closest('.mode-grid>div')).filter(Boolean);
+ if(launch&&soon.length){
+  const roadmap=document.createElement('details');roadmap.id='modeRoadmap';roadmap.className='panel';roadmap.style.cssText='margin-top:14px;padding:14px 18px';
+  roadmap.innerHTML='<summary>ROADMAP · COMING SOON ('+soon.length+')</summary><div class="mode-grid"></div>';
+  roadmap.lastElementChild.append(...soon);launch.after(roadmap);
  }
 })();

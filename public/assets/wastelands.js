@@ -205,7 +205,7 @@
     const panel = hunt, b = panel.battle, active = b.status === 'active', claimable = isClaimable(b), key = b.id + ':' + b.version;
     const place = b.locationName ? (b.secretBoss ? `SECRET BOSS · ${b.locationName}` : b.dungeonStage ? `DUNGEON · ${b.locationName} · ${b.dungeonPath?.toUpperCase() || 'PERIMETER'} ROUTE · ROOM ${b.dungeonStage}/${b.dungeonRooms || 2}`
       : `RAIDER CAMP · ${b.locationName} · STAGE ${b.campStage || 1}/${b.campStages || 2}`) : 'REGION · ' + (b.regionName || selected().name);
-    const technique = b.player.classTechnique, energy = b.player.energy, supplies = b.player.supplies || {};
+    const energy = b.player.energy, supplies = b.player.supplies || {};
     const btn = (cmd, choice, label, off, cls = '') => `<button${cls} data-act="fight" data-command="${cmd}" data-choice="${choice}"${panel.busy || off ? ' disabled' : ''}>${label}</button>`;
     return `<div class="wl-combat-area">
       <div class="wl-hunt-meta"><span>${esc(place)}</span><span>${esc(b.tier.toUpperCase())} / TURN ${b.turn}</span></div>
@@ -219,11 +219,7 @@
       <div class="wl-combat-log" role="log" aria-label="Combat events" aria-live="polite">${(b.log || []).slice(-14).map(entry => `<p><span>T${entry.turn}</span>${esc(entry.text)}</p>`).join('')}</div>
       ${when(active, `<div class="wl-combat-controls">
         ${btn('attack', '', '⚔ Attack')}
-        ${btn('skill', 'class-technique', `✦ ${esc(technique?.name || 'Class Skill')}${technique ? ` · ${technique.cost} Energy` : ''}`, Boolean(technique && energy < technique.cost))}
-        ${btn('skill', 'shock-burst', 'ϟ Shock Burst', energy < 25)}
-        ${btn('skill', 'repair-pulse', '✚ Repair Pulse', energy < 20)}
-        ${btn('skill', 'phase-drive', '◇ Phase Drive', energy < 15)}
-        ${btn('skill', 'guard', '⬡ Guard')}
+        ${(b.skills || []).map(k => btn('skill', k.id, `✦ ${esc(k.name)}<small>${k.cost ? num(k.cost) + ' Energy' : 'Free'} · ${esc(k.effect)}</small>`, energy < k.cost, ' class="wl-skill"')).join('')}
         ${btn('item', 'repair', `<img src="/game/assets/repair-kit.svg?v=165" alt=""> Repair Kit (${supplies.repair || 0})`, !(supplies.repair >= 1))}
         ${btn('item', 'energy', `<img src="/game/assets/energy-cell.svg?v=165" alt=""> Energy Cell (${supplies.energy || 0})`, !(supplies.energy >= 1))}
         ${btn('run', '', '↩ Retreat', false, ' class="wl-run"')}

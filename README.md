@@ -54,15 +54,19 @@ once with Tailwind, so the server needs no Node. Bootstrap 5 is loaded underneat
 original styles win. `public/game/` is the original client, with these changes:
 
 - Equipped items are no longer listed in the backpack (the Forge still lists them for upgrades).
-- A fight picked from the bounty board or "Fight enemy" starts directly; an old result is behind
-  "View last fight".
+- A fight picked from the bounty board or "Fight enemy" starts directly. An unfinished fight waits
+  behind "Resume fight" (picking a new one asks first), an old result behind "View last fight".
+- The Arena Gate names the opponent "Fight enemy" will start, and the choice is saved.
+- Combat skills show their cost and effect, and the Build Lab shows what one more point gives.
+- A "First steps" guide walks new pilots through six tasks and can be hidden.
 - Turn-based fights appear in Match History.
 - Enhance +1 shows what it will change, trader gear is labelled TRADER and playable Arena modes
   come first.
 
 Rule changes after the first beta test (`src/Combat.php` and `public/game/turn-combat.js`, plus
 `src/api/battle.php` for the drop): regular enemies have 50% Life at level 1, rising 10% a level
-to full at level 6, and a character's first victory always drops a piece of equipment.
+to full at level 6, and a character's first victory always drops a piece of equipment and gives
+enough XP to reach level 2.
 
 ## What is included
 

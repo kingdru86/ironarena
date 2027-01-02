@@ -63,6 +63,16 @@ function merge_build(array $stored, mixed $input): array
     if (in_array($input['arena'] ?? null, ['foundry', 'crossfire', 'reactor'], true)) {
         $stored['arena'] = $input['arena'];
     }
+    // The chosen bounty opponent, so the next screen fights what was picked.
+    $npc = $input['npc'] ?? null;
+    if (is_array($npc)
+        && in_array($npc['profile'] ?? null, ['sentinel', 'reaper', 'spectre', 'bulwark', 'arclight', 'venom', 'custom'], true)
+        && in_array($npc['difficulty'] ?? null, ['rookie', 'veteran', 'elite'], true)) {
+        $stored['npc'] = ['profile' => $npc['profile'], 'difficulty' => $npc['difficulty']];
+        if (in_array($npc['tier'] ?? null, ['regular', 'elite', 'enhanced', 'boss', 'uber', 'world'], true)) {
+            $stored['npc']['tier'] = $npc['tier'];
+        }
+    }
     // Equipped items decide the visible models.
     Items::syncModels($stored);
     return $stored;

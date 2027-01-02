@@ -21,19 +21,27 @@ function api_battle_get(array $user): array
 {
     [$world, , $pilot, $character] = battle_context($user, $_GET['serverId'] ?? null);
     $row = query('SELECT * FROM battles WHERE user_id=? AND server_id=? AND pilot=? AND character_id=? ORDER BY updated_at DESC LIMIT 1', [$user['id'], $world['id'], $pilot, $character])->fetch();
-    return ['battle' => $row ? present_battle($row) : null];
+    return with_skills(['battle' => $row ? present_battle($row) : null]);
+}
+
+function with_skills(array $result): array
+{
+    if (!empty($result['battle']['player'])) {
+        $result['battle']['skills'] = Combat::skillList($result['battle']['player']);
+    }
+    return $result;
 }
 
 function api_battle_post(array $user, array $body): array
 {
-    return locked($user['id'], function () use ($user, $body) {
+    return with_skills(locked($user['id'], function () use ($user, $body) {
         [$world, $builds, $pilot, $character] = battle_context($user, $body['serverId'] ?? null);
         return match ($body['action'] ?? null) {
             'start' => battle_start($user, $world, $builds, $pilot, $character, $body),
             'turn', 'claim' => battle_continue($user, $world, $builds, $pilot, $character, $body),
             default => throw new ApiError('Invalid battle command.'),
         };
-    });
+    }));
 }
 
 function supplies_of(array $build): array
@@ -77,12 +85,14 @@ function battle_start(array $user, array $world, array $builds, int $pilot, stri
         'agency-rival' => agency_battle($world, $build, $pilot, (int) $body['aiSlot']),
         default => Combat::create($build, $pilot, (string) ($body['tier'] ?? 'regular'), (string) ($body['difficulty'] ?? 'veteran'), supplies_of($build)),
     };
-    // A regular enemy picked on the bounty board keeps the name it was picked by.
-    $profiles = ['sentinel' => 'Sentinel Ash', 'reaper' => 'Reaper Voss', 'spectre' => 'Spectre Nyx'];
-    $profile = is_string($body['profile'] ?? null) ? ($profiles[$body['profile']] ?? null) : null;
-    if ($source === null && $profile && $state['tier'] === 'regular') {
-        $state['enemy']['name'] = $profile;
-        $state['log'][0]['text'] = "Battle initiated: {$state['player']['name']} vs $profile.";
+    // The opponent picked on the bounty board is the one that shows up. Bosses keep their own names.
+    $profiles = ['sentinel' => 'Sentinel Ash', 'reaper' => 'Reaper Voss', 'spectre' => 'Spectre Nyx',
+        'bulwark' => 'Bulwark Rook', 'arclight' => 'Arclight Vega', 'venom' => 'Venom Shade'];
+    $picked = is_string($body['profile'] ?? null) && isset($profiles[$body['profile']]) ? $body['profile'] : null;
+    if ($source === null && $picked && in_array($state['tier'], ['regular', 'elite', 'enhanced'], true)) {
+        $state['enemy']['name'] = $profiles[$picked];
+        $state['enemy']['profile'] = $picked;
+        $state['log'][0]['text'] = "Battle initiated: {$state['player']['name']} vs {$profiles[$picked]}.";
     }
     $state['characterId'] = $character;
     $state['saveCycle'] = $build['progression']['cycle'] ?? 'initial';
@@ -152,6 +162,10 @@ function battle_continue(array $user, array $world, array $builds, int $pilot, s
     }
     $reward = Items::matchRewards($state['startLevel'], $state['tier'], $state['difficulty']);
     $xp = Items::round($reward['xp'] * $world['rate']);
+    // The first win is always worth at least level 2.
+    if ($mode !== 'agency-rival' && empty($build['progression']['lifetimeXp']) && ($build['progression']['level'] ?? 1) === 1) {
+        $xp = max($xp, Items::xpRequired(1) - (int) ($build['progression']['xp'] ?? 0));
+    }
     $credits = Items::round($reward['credits'] * $world['rate']);
     $gained = Items::addExperience($build, $xp);
     $build['inventoryV2']['silver'] = ($build['inventoryV2']['silver'] ?? 0) + $credits;

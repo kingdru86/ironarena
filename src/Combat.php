@@ -4,6 +4,40 @@ declare(strict_types=1);
 /** Server-owned turn combat. Port of public/game/turn-combat.js. */
 final class Combat
 {
+    /** What each class technique does, for the skill buttons. Keep in step with classTechnique(). */
+    private const TECHNIQUE_EFFECTS = [
+        'strength' => 'Next hit taken -40% and a shield of 15% of maximum Life',
+        'juggernaut' => 'Next hit taken -40% and a shield of 15% of maximum Life',
+        'ravager' => '1.65x attack, better dodge until your next turn',
+        'arcanist' => '1.5x attack as fire damage',
+        'intelligence' => '1.5x attack as fire damage',
+        'warden' => 'Restores 28% of maximum Life and adds an 8% shield',
+        'willpower' => 'Restores 28% of maximum Life and adds an 8% shield',
+        'stalker' => '1.55x attack, better dodge until your next turn',
+        'dexterity' => '1.55x attack',
+        'trojan' => '1.1x attack, then an off-hand strike',
+        'assassin' => '1.35x attack, 2.25x when the enemy is at 40% Life or less',
+        'ninja' => '1.18x attack and 30 toxin damage for 3 turns',
+        'monk' => '1.1x attack and restores 8% of maximum Life',
+        'pirate' => '1.75x attack',
+        'dragon_warrior' => 'Three hits of 0.58x attack',
+        'windwalker' => '1.12x attack and 2 turns of better dodge',
+        'thunderstriker' => '1.35x attack as lightning damage, drains 20 enemy Energy',
+    ];
+
+    public static function skillList(array $player): array
+    {
+        $technique = $player['classTechnique'] ?? null;
+        $skills = $technique ? [['id' => 'class-technique', 'name' => $technique['name'], 'cost' => $technique['cost'],
+            'effect' => self::TECHNIQUE_EFFECTS[$player['classId'] ?? ''] ?? 'Your class technique']] : [];
+        return [...$skills,
+            ['id' => 'shock-burst', 'name' => 'Shock Burst', 'cost' => 25, 'effect' => '1.35x attack as lightning damage'],
+            ['id' => 'repair-pulse', 'name' => 'Repair Pulse', 'cost' => 20, 'effect' => 'Restores 18% of maximum Life'],
+            ['id' => 'phase-drive', 'name' => 'Phase Drive', 'cost' => 15, 'effect' => '+15% dodge for 2 turns'],
+            ['id' => 'guard', 'name' => 'Guard', 'cost' => 0, 'effect' => 'Next hit taken -40%'],
+        ];
+    }
+
     public const TIERS = ['regular' => [1, 1], 'elite' => [1.35, 1.12], 'enhanced' => [1.6, 1.2], 'boss' => [2.2, 1.28], 'uber' => [3.2, 1.4], 'world' => [4.5, 1.5]];
     public const DIFFICULTIES = ['rookie' => .85, 'veteran' => 1, 'elite' => 1.18];
 

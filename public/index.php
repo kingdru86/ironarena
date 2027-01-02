@@ -77,6 +77,7 @@ function handle_api(string $path, string $method): void
         'PUT /api/builds' => api_builds_put($user, $body),
         'POST /api/items' => api_items($user, $body),
         'POST /api/play-context' => api_play_context($user, $body),
+        'GET /api/first-steps' => api_first_steps($user),
         'GET /api/friend-room' => api_friend_room_get($user),
         'POST /api/friend-room' => api_friend_room_post($user, $body),
         'GET /api/agency-rivals' => api_agency_rivals($user),

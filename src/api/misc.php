@@ -12,7 +12,38 @@ function api_play_context(array $user, array $body): array
         throw new ApiError('Choose a valid character and destination.');
     }
     set_play_context($user['id'], $world['id'], $pilot, $destination);
+    if ($destination === 'shop' || $destination === 'blacksmith') {
+        $character = load_save($user['id'], $world['id'])['builds'][$pilot]['publicCharacterId'];
+        query('INSERT IGNORE INTO first_steps_visits(user_id,server_id,character_id) VALUES (?,?,?)', [$user['id'], $world['id'], $character]);
+    }
     return ['destination' => "/$destination"];
+}
+
+/** Progress through the new-player path, read from what the character has actually done. */
+function api_first_steps(array $user): array
+{
+    $world = require_world($user);
+    $pilot = query('SELECT pilot FROM play_context WHERE user_id=? AND server_id=?', [$user['id'], $world['id']])->fetchColumn();
+    $build = $pilot === false ? null : (load_save($user['id'], $world['id'])['builds'][(int) $pilot] ?? null);
+    if (!$build || ($build['progression']['level'] ?? 1) > 10) {
+        return ['show' => false];
+    }
+    $key = [$user['id'], $world['id'], $build['publicCharacterId']];
+    $inventory = $build['inventoryV2'] ?? ['items' => [], 'equipped' => []];
+    $worn = array_filter($inventory['equipped'] ?? []);
+    $loot = array_filter($inventory['items'], fn($i) => in_array($i['id'], $worn, true) && !str_starts_with($i['description'] ?? '', 'Level 1 '));
+    $steps = [
+        ['label' => 'Create your robot', 'done' => true, 'url' => '/characters'],
+        ['label' => 'Scan Rustbelt Outskirts until you find a site', 'url' => '/wastelands',
+            'done' => (bool) query('SELECT 1 FROM wl_player_discoveries WHERE user_id=? AND server_id=? LIMIT 1', [$user['id'], $world['id']])->fetchColumn()],
+        ['label' => 'Win your first fight', 'done' => !empty($build['progression']['lifetimeXp']), 'url' => '/arena'],
+        ['label' => 'Equip a piece of loot', 'done' => (bool) $loot, 'url' => '/garage'],
+        ['label' => 'Spend a stat point', 'done' => array_sum($build['attributes'] ?? []) > 40, 'url' => '/training'],
+        ['label' => 'Visit the trader or the Forge', 'url' => '/shop',
+            'done' => (bool) query('SELECT 1 FROM first_steps_visits WHERE user_id=? AND server_id=? AND character_id=?', $key)->fetchColumn()],
+    ];
+    $done = count(array_filter($steps, fn($s) => $s['done']));
+    return ['show' => $done < count($steps), 'character' => $build['publicCharacterId'], 'done' => $done, 'steps' => $steps];
 }
 
 function set_play_context(int $userId, string $serverId, int $pilot, string $destination): void

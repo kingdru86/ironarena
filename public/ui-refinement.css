@@ -86,3 +86,5 @@
  .ui-theme.game-ui #garage .garage .stage{min-height:470px}
  .ui-theme.game-ui #garage .garage-heading .outline{padding:8px;font-size:10px}
 }
+
+.wl-combat-controls .wl-skill small{display:block;margin-top:3px;font-size:11px;font-weight:400;line-height:1.35;color:#b5c5d4}

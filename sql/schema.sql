@@ -417,3 +417,10 @@ CREATE TABLE IF NOT EXISTS system_events (
   occurred_at DATETIME NOT NULL,
   KEY (occurred_at)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS first_steps_visits (
+  user_id INT UNSIGNED NOT NULL,
+  server_id VARCHAR(32) NOT NULL,
+  character_id CHAR(36) NOT NULL,
+  PRIMARY KEY (user_id, server_id, character_id)
+) ENGINE=InnoDB;
