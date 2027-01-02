@@ -2,7 +2,7 @@
 (function(){
  const $=id=>document.getElementById(id),battle=$('battle');
  if(!battle)return;
- let current=null,pending=false,submenu='',chosenTier='regular',chosenDifficulty='veteran';
+ let current=null,lastFight=null,pending=false,submenu='',chosenTier='regular',chosenDifficulty='veteran',chosenProfile=null;
  const serverId=new URLSearchParams(location.search).get('server');
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const number=v=>Math.round(v||0).toLocaleString();
@@ -27,7 +27,7 @@
   </section>
   <aside class="tb-panel tb-enemy"><div class="tb-panel-title">ENEMY ROBOT</div><div id="tbEnemy"></div></aside>
  </div>
- <div class="tb-setup"><label>ENEMY CLASS <select id="tbTier"><option value="regular">Regular</option><option value="elite">Elite</option><option value="enhanced">Enhanced</option><option value="boss">Boss</option><option value="uber">Uber Boss</option><option value="world">World Boss</option></select></label><label>DIFFICULTY <select id="tbDifficulty"><option value="rookie">Rookie</option><option value="veteran" selected>Veteran</option><option value="elite">Elite</option></select></label><button class="primary" id="tbStart">START NEW ENCOUNTER</button><button class="outline" id="tbBack">← GARAGE</button></div>`;
+ <div class="tb-setup"><label>ENEMY CLASS <select id="tbTier"><option value="regular">Regular</option><option value="elite">Elite</option><option value="enhanced">Enhanced</option><option value="boss">Boss</option><option value="uber">Uber Boss</option><option value="world">World Boss</option></select></label><label>DIFFICULTY <select id="tbDifficulty"><option value="rookie">Rookie</option><option value="veteran" selected>Veteran</option><option value="elite">Elite</option></select></label><button class="primary" id="tbStart">START NEW ENCOUNTER</button><button class="outline" id="tbLast">VIEW LAST FIGHT</button><button class="outline" id="tbBack">← GARAGE</button></div>`;
  battle.insertBefore(root,battle.querySelector('.hud'));
  const eventKinds={critical:'tb-critical',trait:'tb-trait',heal:'tb-heal',status:'tb-status',attack:'tb-attack',system:'tb-system',dodge:'tb-dodge',item:'tb-item',skill:'tb-skill'};
  const percent=(v,max)=>Math.max(0,Math.min(100,100*(v||0)/(max||1)));
@@ -54,6 +54,7 @@
  }
  function show(){
   const b=current;
+  $('tbLast').hidden=!lastFight||b!==null;
   $('tbPlayer').innerHTML=panel(b?.player);$('tbEnemy').innerHTML=panel(b?.enemy);
   $('tbTurn').textContent=b?'TURN '+b.turn+' · '+b.tier.toUpperCase():'NO ACTIVE BATTLE';
   $('tbRound').textContent=b?'PVE · '+b.difficulty.toUpperCase():'';
@@ -93,29 +94,34 @@
   finally{pending=false;show();}
  }
  async function load(){
-  try{const response=await fetch('/api/turn-battle'+(serverId?'?serverId='+encodeURIComponent(serverId):''),{credentials:'same-origin',cache:'no-store'});const result=await response.json();if(!response.ok)throw Error(result.error||'Could not load battle.');current=result.battle;}catch(error){current=null;message(error.message);}show();
+  try{const response=await fetch('/api/turn-battle'+(serverId?'?serverId='+encodeURIComponent(serverId):''),{credentials:'same-origin',cache:'no-store'});const result=await response.json();if(!response.ok)throw Error(result.error||'Could not load battle.');const found=result.battle,waiting=found&&(found.status==='active'||(found.outcome==='victory'&&!found.claimed));current=waiting?found:null;lastFight=waiting?null:found;show();if(waiting)message(found.status==='active'?'Resuming your unfinished fight. Finish it or run before starting another.':'Claim your last victory before starting another fight.');return;}catch(error){current=null;lastFight=null;message(error.message);}show();
  }
- async function deploy(){const chosenPilot=typeof pilot==='number'?pilot:0;const result=await call({action:'start',pilot:chosenPilot,tier:$('tbTier').value,difficulty:$('tbDifficulty').value});if(result?.resumed)message('Resumed your previous encounter.');}
+ async function deploy(){const chosenPilot=typeof pilot==='number'?pilot:0;const result=await call({action:'start',pilot:chosenPilot,tier:$('tbTier').value,difficulty:$('tbDifficulty').value,...(chosenProfile?{profile:chosenProfile}:{})});if(result?.resumed)message('You still have an unfinished fight, so it was resumed instead. Finish it, claim it or run to start a new one.');}
  async function act(command,choice){if(!current||current.status!=='active'||pending)return;await call({action:'turn',battleId:current.id,version:current.version,command,choice});}
  async function claim(){if(!current||pending)return;const result=await call({action:'claim',battleId:current.id,version:current.version});if(result?.reward){if(typeof loadCloud==='function')await loadCloud();const item=result.reward.item;message('Claimed '+number(result.reward.xp)+' XP, '+number(result.reward.credits)+' Credits, and '+item.rarity+' '+item.name+' (iLvl '+item.itemLevel+').'+(item.hiddenTrait?' Hidden Trait found!':''));}}
  function open(){
   ['garage','explore','help'].forEach(id=>$(id)?.classList.add('hidden'));
   battle.classList.remove('hidden');battle.classList.add('turn-active');
   document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page==='battle'));
-  root.hidden=false;load();
+  root.hidden=false;return load();
  }
  function leave(){battle.classList.remove('turn-active');root.hidden=true;}
  root.querySelector('#tbActions').addEventListener('click',e=>{const button=e.target.closest('[data-tb-command]');if(!button||button.disabled)return;const action=button.dataset.tbCommand;if(action==='attack'||action==='run'){if(action==='run'&&!confirm('Run from this PvE encounter? You will receive no rewards.'))return;act(action);}else{submenu=submenu===action?'':action;showSubmenu();}});
  root.querySelector('#tbSubmenu').addEventListener('click',e=>{const button=e.target.closest('[data-tb-choice]');if(!button||button.disabled)return;act(submenu,button.dataset.tbChoice);});
  $('tbStart').onclick=deploy;
+ $('tbLast').onclick=()=>{if(!lastFight||pending)return;current=lastFight;show();message('This fight is over.');};
  $('tbBack').onclick=()=>{leave();document.querySelector('[data-page="garage"]')?.click();};
  // Capture requests before the legacy real-time arena handlers run.
  document.addEventListener('click',event=>{
   const target=event.target.closest?.('[data-page="battle"],#start,#enemyHuntStart');
   if(!target)return;
   event.preventDefault();event.stopImmediatePropagation();event.stopPropagation();
-  if(target.id==='enemyHuntStart'){const tier=$('enemyTier')?.value;if(tier)$('tbTier').value=tier;}
-  open();
+  // A fight picked from a menu starts straight away with what was picked there.
+  const picked=target.id==='enemyHuntStart'||target.id==='start';
+  if(picked){$('tbTier').value=target.id==='enemyHuntStart'?$('enemyTier')?.value||'regular':'regular';$('tbDifficulty').value=$('npcDifficulty')?.value||'veteran';chosenProfile=$('npcProfile')?.value||null;}
+  else chosenProfile=null;
+  const ready=open();
+  if(picked)ready.then(()=>{if(!current)deploy();});
  },true);
  document.addEventListener('click',event=>{
   const target=event.target.closest?.('[data-page="garage"],[data-page="explore"],[data-page="help"],#back');

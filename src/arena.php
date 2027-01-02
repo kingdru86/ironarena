@@ -193,6 +193,31 @@ function api_match_save(array $user, array $body): array
     });
 }
 
+/** Adds a finished turn-based fight to the same record the replay arena keeps. */
+function record_turn_fight(int $userId, string $serverId, string $character, array $state): void
+{
+    $win = (int) ($state['outcome'] === 'victory');
+    $kills = array_map(fn($t) => (int) ($win && $t === $state['tier']), MATCH_TIERS);
+    query('INSERT INTO combat_records(user_id,server_id,character_id,encounters,wins,losses,draws,regular_kills,elite_kills,enhanced_kills,boss_kills,uber_kills,world_kills,total_damage,fastest_victory,updated_at)
+        VALUES (?,?,?,1,?,?,0,?,?,?,?,?,?,?,NULL,?) ON DUPLICATE KEY UPDATE encounters=encounters+1,wins=wins+VALUES(wins),losses=losses+VALUES(losses),
+        regular_kills=regular_kills+VALUES(regular_kills),elite_kills=elite_kills+VALUES(elite_kills),enhanced_kills=enhanced_kills+VALUES(enhanced_kills),
+        boss_kills=boss_kills+VALUES(boss_kills),uber_kills=uber_kills+VALUES(uber_kills),world_kills=world_kills+VALUES(world_kills),total_damage=total_damage+VALUES(total_damage),updated_at=VALUES(updated_at)',
+        [$userId, $serverId, $character, $win, 1 - $win, ...$kills, max(0, $state['enemy']['maxHp'] - $state['enemy']['hp']), iso_now()]);
+}
+
+/** The last turn-based fights of one character (battles are kept for 30 days). */
+function recent_turn_fights(int $userId, string $serverId, string $character): array
+{
+    $fights = [];
+    $rows = query("SELECT state,outcome,updated_at FROM battles WHERE user_id=? AND server_id=? AND character_id=? AND status='finished' ORDER BY updated_at DESC LIMIT 20", [$userId, $serverId, $character]);
+    foreach ($rows as $row) {
+        $state = from_json($row['state']);
+        $fights[] = ['mode' => $state['mode'] ?? 'pve', 'tier' => $state['tier'], 'outcome' => $row['outcome'], 'enemy' => $state['enemy']['name'],
+            'turns' => $state['turn'], 'createdAt' => str_replace(' ', 'T', substr($row['updated_at'], 0, 19)) . 'Z'];
+    }
+    return $fights;
+}
+
 function api_match_history(array $user): array
 {
     $world = world($user['server_id']) ?? throw new ApiError('Select a server before viewing match history.', 409);
@@ -230,7 +255,7 @@ function api_match_history(array $user): array
             'totalDamage' => (float) ($r['total_damage'] ?? 0), 'fastestVictory' => isset($r['fastest_victory']) ? (float) $r['fastest_victory'] : null,
             'tierKills' => $kills, 'updatedAt' => $r['updated_at'] ?? null];
     }
-    return ['matches' => $matches, 'record' => $record];
+    return ['matches' => $matches, 'record' => $record, 'fights' => $character ? recent_turn_fights($user['id'], $world['id'], $character) : []];
 }
 
 /** Turns a recorded victory into XP, credits, supplies, scrap and one item. */

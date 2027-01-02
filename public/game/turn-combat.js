@@ -46,6 +46,8 @@
   const p=fighter(build),e=fighter(enemyBuild,options.opponentBuild?null:tier);
   const difficultyFactor={rookie:.85,veteran:1,elite:1.18}[difficulty];
   e.damage=Math.max(1,Math.round(e.damage*(options.opponentBuild?1:difficultyFactor)));
+  // Early regular enemies have less Life so first fights are short: half at level 1, full from level 6.
+  if(!options.opponentBuild&&tier==='regular')e.hp=e.maxHp=Math.max(1,Math.round(e.hp*Math.min(1,.5+.1*(Math.max(1,p.level)-1))));
   p.supplies={repair:bound(Math.trunc(build.combat?.consumables?.repairKits??3),0,99),energy:bound(Math.trunc(build.combat?.consumables?.energyCells??3),0,99)};
   p.ability=build.combat?.skill||'shock-burst';
   return {version:1,damageScaleVersion:2,turn:1,status:'active',mode:'pve',tier,difficulty,pilot:options.pilot??0,

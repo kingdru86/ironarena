@@ -189,7 +189,7 @@ function public_robot_details(array $build): array
             if ($item['slot'] === $slot && $item['id'] === ($worn[$slot] ?? null)) {
                 $found = [
                     'name' => mb_substr((string) $item['name'], 0, 80), 'rarity' => strtoupper(Items::RARITIES[$item['rarity']] ?? 'Unknown'),
-                    'origin' => ($item['origin'] ?? '') === 'crafted' ? 'CRAFTED' : 'FOUND', 'rank' => $item['rank'] ?? null,
+                    'origin' => ($item['acquired']['source'] ?? '') === 'vendor' ? 'TRADER' : (($item['origin'] ?? '') === 'crafted' ? 'CRAFTED' : 'FOUND'), 'rank' => $item['rank'] ?? null,
                     'enhancement' => $item['enhancement'] ?? 0, 'endowment' => $item['endowment'] ?? 0, 'transmutations' => $item['transmutations'] ?? 0,
                     'durability' => $item['durability'] ?? null, 'battlePower' => Items::itemBP($item),
                     'base' => in_array($item['baseType'] ?? '', ['armor', 'damage'], true)

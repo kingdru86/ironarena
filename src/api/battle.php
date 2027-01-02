@@ -77,6 +77,13 @@ function battle_start(array $user, array $world, array $builds, int $pilot, stri
         'agency-rival' => agency_battle($world, $build, $pilot, (int) $body['aiSlot']),
         default => Combat::create($build, $pilot, (string) ($body['tier'] ?? 'regular'), (string) ($body['difficulty'] ?? 'veteran'), supplies_of($build)),
     };
+    // A regular enemy picked on the bounty board keeps the name it was picked by.
+    $profiles = ['sentinel' => 'Sentinel Ash', 'reaper' => 'Reaper Voss', 'spectre' => 'Spectre Nyx'];
+    $profile = is_string($body['profile'] ?? null) ? ($profiles[$body['profile']] ?? null) : null;
+    if ($source === null && $profile && $state['tier'] === 'regular') {
+        $state['enemy']['name'] = $profile;
+        $state['log'][0]['text'] = "Battle initiated: {$state['player']['name']} vs $profile.";
+    }
     $state['characterId'] = $character;
     $state['saveCycle'] = $build['progression']['cycle'] ?? 'initial';
     $state['startLevel'] = $build['progression']['level'] ?? 1;
@@ -123,6 +130,9 @@ function battle_continue(array $user, array $world, array $builds, int $pilot, s
         }
         query('UPDATE battles SET state=?,version=?,status=?,outcome=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?',
             [to_json($state), $version, $state['status'], $state['outcome'], $row['id']]);
+        if ($state['status'] === 'finished' && in_array($state['outcome'], ['victory', 'defeat'], true)) {
+            record_turn_fight($user['id'], $world['id'], $character, $state);
+        }
         if (($state['mode'] ?? null) === 'agency-rival' && $state['status'] === 'finished') {
             record_agency_result($world['id'], $row['id'], $state, $character);
         }
@@ -135,6 +145,8 @@ function battle_continue(array $user, array $world, array $builds, int $pilot, s
     $mode = $state['mode'] ?? null;
     // Agency fights never drop gear; ordinary Wastelands enemies only sometimes do.
     $drops = $mode !== 'agency-rival' && ($mode !== 'wastelands' || in_array($state['tier'], ['boss', 'uber', 'world'], true) || !empty($state['equipmentDrop']));
+    // A character's very first win always comes with a piece of gear.
+    $drops = $drops || ($mode !== 'agency-rival' && empty($build['progression']['lifetimeXp']));
     if ($drops && count($build['inventoryV2']['items']) >= Items::BACKPACK) {
         throw new ApiError('Backpack is full. Free one slot before claiming.', 409);
     }

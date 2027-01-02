@@ -51,8 +51,18 @@ accounts, set `ADMIN_USERS` (comma separated usernames) on the `web` service.
 
 Page markup follows the original. `public/assets/css/` holds the original stylesheets, compiled
 once with Tailwind, so the server needs no Node. Bootstrap 5 is loaded underneath them, so the
-original styles win. `public/game/` is the original client, except that
-equipped items are no longer listed in the backpack (the Forge still lists them for upgrades).
+original styles win. `public/game/` is the original client, with these changes:
+
+- Equipped items are no longer listed in the backpack (the Forge still lists them for upgrades).
+- A fight picked from the bounty board or "Fight enemy" starts directly; an old result is behind
+  "View last fight".
+- Turn-based fights appear in Match History.
+- Enhance +1 shows what it will change, trader gear is labelled TRADER and playable Arena modes
+  come first.
+
+Rule changes after the first beta test (`src/Combat.php` and `public/game/turn-combat.js`, plus
+`src/api/battle.php` for the drop): regular enemies have 50% Life at level 1, rising 10% a level
+to full at level 6, and a character's first victory always drops a piece of equipment.
 
 ## What is included
 

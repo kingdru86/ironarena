@@ -4,11 +4,14 @@
   const serverId = root.dataset.rivals, pilot = Number(root.dataset.pilot);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (n) => Number(n).toLocaleString();
-  let rivals = [], battle = null, busy = false, error = '', reward = null;
+  let rivals = [], battle = null, busy = false, error = '', reward = null, myPower = null;
 
   const claimable = () => Boolean(battle && battle.mode === 'agency-rival' && battle.status === 'finished' && battle.outcome === 'victory' && !battle.claimed);
   const fighting = () => Boolean(battle && battle.mode === 'agency-rival' && battle.status === 'active');
   const blocked = () => Boolean(battle && battle.mode !== 'agency-rival' && (battle.status === 'active' || (battle.outcome === 'victory' && !battle.claimed)));
+
+  // A rival well above your Battle Power is very likely to win.
+  const outmatched = (r) => myPower !== null && r.battlePower !== null && r.battlePower >= myPower * 1.5 && r.battlePower - myPower >= 25;
 
   function render() {
     root.querySelector('[data-notices]').innerHTML = (error ? `<p class="wl-error" role="alert">${esc(error)}</p>` : '')
@@ -20,6 +23,7 @@
       <p style="margin:8px 0">Battle Power: <strong>${r.battlePower === null ? 'Deploying...' : num(r.battlePower)}</strong></p>
       <p style="margin:8px 0">Level ${r.level ?? '—'} · PvE ${r.wins} wins / ${r.losses} losses</p>
       <p style="margin:8px 0">Player challenges: ${r.challengeWins} wins / ${r.challengeLosses} losses${r.challengeDraws ? ` / ${r.challengeDraws} draws` : ''}</p>
+      ${outmatched(r) ? `<p class="wl-error">Far stronger than you: ${num(r.battlePower)} Battle Power against your ${num(myPower)}.</p>` : ''}
       ${r.publicCharacterId ? `<p><a href="/robots/${encodeURIComponent(r.publicCharacterId)}">Inspect equipment</a></p>` : ''}
       <button class="wl-primary" data-start="${r.slot}" ${!r.ready || locked ? 'disabled' : ''}>${busy ? 'PREPARING…' : 'CHALLENGE ' + esc(r.agency)}</button>
     </article>`).join('');
@@ -69,6 +73,7 @@
       get('/api/turn-battle?serverId=' + encodeURIComponent(serverId), 'Unable to load battle.'),
     ]);
     rivals = roster.rivals || [];
+    myPower = roster.yourBattlePower ?? null;
     battle = active.battle || null;
     render();
   }
@@ -96,6 +101,8 @@
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
     if (button.dataset.start) {
+      const rival = rivals.find((r) => r.slot === Number(button.dataset.start));
+      if (rival && outmatched(rival) && !window.confirm(`${rival.name} has ${num(rival.battlePower)} Battle Power. You have ${num(myPower)}. You will very likely lose. Challenge anyway?`)) return;
       reward = null;
       command({ action: 'start', source: 'agency-rival', aiSlot: Number(button.dataset.start), pilot });
     } else if (button.dataset.command) {

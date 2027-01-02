@@ -96,10 +96,10 @@ function roll_encounter(string $regionId, int $level): ?array
     ];
 }
 
-/** An empty world gets a small replayable route; staff can disable these. */
+/** A world with nothing for level 1 to find gets a small replayable route; staff can disable these. */
 function ensure_core_locations(string $serverId): void
 {
-    if (query("SELECT 1 FROM wl_locations WHERE server_id=? AND visibility='published' LIMIT 1", [$serverId])->fetchColumn()) {
+    if (query("SELECT 1 FROM wl_locations WHERE server_id=? AND region='outskirts' AND minimum_level<=1 AND visibility='published' LIMIT 1", [$serverId])->fetchColumn()) {
         return;
     }
     $now = iso_now();

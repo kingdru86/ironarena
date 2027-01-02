@@ -86,6 +86,11 @@ final class Combat
         if (!$opponent) {
             $e['damage'] = max(1, Items::round($e['damage'] * self::DIFFICULTIES[$difficulty]));
         }
+        // Early regular enemies have less Life so first fights are short: half at level 1, full from level 6.
+        if (!$opponent && $tier === 'regular') {
+            $share = min(1, .5 + .1 * (max(1, $p['level']) - 1));
+            $e['hp'] = $e['maxHp'] = max(1, Items::round($e['hp'] * $share));
+        }
         $p['supplies'] = $supplies;
         $p['ability'] = $build['combat']['skill'] ?? 'shock-burst';
         return [

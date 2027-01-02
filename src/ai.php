@@ -433,5 +433,6 @@ function api_agency_rivals(array $user): array
             'challengeDraws' => $record['draw'] ?? 0, 'challengeEscapes' => $record['escape'] ?? 0,
             'publicCharacterId' => $saved['build']['publicCharacterId'] ?? null, 'ready' => (bool) $saved];
     }
-    return ['serverId' => $world['id'], 'pilot' => (int) $pilot, 'rivals' => $rivals];
+    $build = load_save($user['id'], $world['id'])['builds'][(int) $pilot] ?? null;
+    return ['serverId' => $world['id'], 'pilot' => (int) $pilot, 'yourBattlePower' => $build ? Items::power($build) : null, 'rivals' => $rivals];
 }

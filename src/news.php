@@ -40,7 +40,7 @@ function announcements(string $serverId): array
     foreach (query('SELECT server_id,title,body,occurred_at FROM wl_events WHERE server_id=? ORDER BY occurred_at DESC LIMIT 8', [$serverId]) as $event) {
         $rows[] = ['server_id' => $event['server_id'], 'title' => $event['title'], 'body' => $event['body'], 'published_at' => str_replace('T', ' ', substr($event['occurred_at'], 0, 19))];
     }
-    $rows[] = ['server_id' => null, 'title' => 'Character-specific activity is live', 'body' => 'The newspaper separates official server updates from the selected character’s battle outcomes and recorded silver changes.', 'published_at' => '2026-11-03 20:10:00'];
+    $rows[] = ['server_id' => null, 'title' => 'Character-specific activity is live', 'body' => 'The newspaper separates official server updates from the selected character’s battle outcomes and recorded credit changes.', 'published_at' => '2026-11-03 20:10:00'];
     $rows[] = ['server_id' => null, 'title' => 'Three world modes are available', 'body' => 'Season runs for eight months at standard rates, Blitz runs for five months at 4.5× XP and credits, and Eternal keeps progress permanently.', 'published_at' => '2026-11-03 19:00:00'];
     usort($rows, fn($a, $b) => strcmp($b['published_at'], $a['published_at']));
     return array_slice($rows, 0, 8);

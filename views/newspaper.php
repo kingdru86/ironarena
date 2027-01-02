@@ -7,14 +7,14 @@
       <div>
         <p class="news-eyebrow">IRONCLAD / PERSONAL DISPATCH</p>
         <h1 id="news-title">THE IRONCLAD<br><em>GAZETTE.</em></h1>
-        <p class="news-description">Recent server updates beside <?= e($name) ?>’s battles, XP, silver and equipment rewards. Other characters’ activity stays in their own editions.</p>
+        <p class="news-description">Recent server updates beside <?= e($name) ?>’s battles, XP, credits and equipment rewards. Other characters’ activity stays in their own editions.</p>
         <a class="news-enter" href="/garage">ENTER THE GARAGE <span aria-hidden="true">↗</span></a>
       </div>
       <div class="news-hero-seal" aria-hidden="true"><span>I</span><small>YOUR WORLD<br>YOUR RECORD</small></div>
     </section>
     <section class="news-overview" aria-label="Your recent activity summary">
       <div><span>RECENT FIGHTS</span><strong><?= (int) $news['fightCount'] ?></strong></div>
-      <div><span>NET SILVER CHANGE</span><strong><?= $news['income'] ? ($news['income'] > 0 ? '+' : '') . number_format($news['income']) . ' silver' : '—' ?></strong></div>
+      <div><span>NET CREDIT CHANGE</span><strong><?= $news['income'] ? ($news['income'] > 0 ? '+' : '') . number_format($news['income']) . ' credits' : '—' ?></strong></div>
       <div><span>RECENT EVENTS</span><strong><?= count($events) ?></strong></div>
     </section>
     <div class="news-columns">
@@ -37,7 +37,7 @@
             <div class="news-event-content">
               <div class="news-event-meta"><span><?= e($cat) ?></span><time datetime="<?= e($ev['occurred_at']) ?>Z"><?= $when($ev['occurred_at']) ?></time></div>
               <h3><?= e($ev['title']) ?></h3><p><?= e($ev['detail']) ?></p>
-              <?php if ($amount): ?><span class="news-event-amount <?= $cat === 'xp' ? 'xp' : '' ?> <?= $amount < 0 ? 'loss' : '' ?>"><?= ($amount > 0 ? '+' : '') . number_format($amount) ?> <?= e($ev['unit'] ?: 'silver') ?></span><?php endif; ?>
+              <?php if ($amount): ?><span class="news-event-amount <?= $cat === 'xp' ? 'xp' : '' ?> <?= $amount < 0 ? 'loss' : '' ?>"><?= ($amount > 0 ? '+' : '') . number_format($amount) ?> <?= e(!$ev['unit'] || $ev['unit'] === 'silver' ? 'credits' : $ev['unit']) ?></span><?php endif; ?>
             </div>
           </li>
         <?php endforeach; ?>
@@ -45,7 +45,7 @@
         <?php else: ?>
         <div class="news-empty"><strong>NO RECENT ACTIVITY YET</strong><p>Finish a battle or claim rewards to start this character’s activity record.</p><a href="/garage">ENTER THE GARAGE →</a></div>
         <?php endif; ?>
-        <p class="news-ledger-note">Only <?= e($name) ?>’s battle outcomes, claimed XP and equipment, and recorded silver changes appear here. Equipment management stays in the administrative activity log.</p>
+        <p class="news-ledger-note">Only <?= e($name) ?>’s battle outcomes, claimed XP and equipment, and recorded credit changes appear here. Equipment management stays in the administrative activity log.</p>
       </section>
     </div>
   </main>
