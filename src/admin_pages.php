@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 const ADMIN_TOOLS = [
     'bank-logs' => ['BANK TRANSFER LOGS', 'activity', 'Inspect vault and transfer history when supported by the event ledger.', '/admin/activity', 'Open recorded player activity', ['Implement bank-specific transaction search and retention rules.', 'Show precise world and character scope and amounts, preserving private account data.']],
-    'system-events' => ['SYSTEM EVENTS', 'activity', 'Inspect server health, job errors and background maintenance history.', '/admin/activity', 'Open existing activity and audit logs', ['Collect scheduler, save, migration and server failure events safely.', 'Restrict sensitive operational details to authorized administrators.']],
+    'system-events' => ['SYSTEM EVENTS', 'activity', 'Inspect server health, job errors and background maintenance history.', '/admin/activity', 'Open existing activity and audit logs', ['Add save, migration and web request failure events.']],
     'user-inventory' => ['USER INVENTORY', 'users', 'Inspect and eventually correct the player and AI inventories.', '/admin/users', 'Find a player or AI pilot', ['Choose a specific world and robot first.', 'Read real saved backpacks, equipment, materials and vault state.', 'Enable edited inventory only with revision checks, equipment validation and audited corrections.']],
     'user-stats' => ['PLAYER STATS & EQUIPMENT', 'users', 'Edit progression, attributes and equipment with BP recalculation.', '/admin/users', 'Find a player or AI pilot', ['Choose the account, world and character.', 'Validate class, level, rebirth, stat budget and item ownership.', 'Recalculate Battle Power and refresh current HOF rankings after an audited save.']],
     'ai-behavior' => ['AI BEHAVIOR', 'users', 'Customize the autonomous pilots through sliders and bounded rules.', '/admin/users?type=ai', 'Open AI bot directory', ['Configure each AI independently by world.', 'Add aggression, ambition, risk, activity and economy sliders, plus saved presets.', 'Validate structured instructions and coordinate writes with the AI tick scheduler.']],
@@ -12,7 +12,7 @@ const ADMIN_TOOLS = [
     'item-types' => ['ITEM TYPES & RARITIES', 'items', 'Manage rarity, affix and item-category rules.', '/admin/items', 'Open item operations', ['Expose current item-engine definitions as read-only data first.', 'Introduce typed overrides with simulation and rollback before any balance change.']],
     'enemies' => ['ENEMIES & BOSSES', 'servers', 'Manage PvE enemy templates and future world bosses.', '/admin/wastelands', 'Open Wastelands management', ['List actual supported enemy tiers and region encounters.', 'Safely adjust encounter weights, abilities and difficulty with tests.', 'World-boss design is not yet live and must remain explicitly separate.']],
     'shops' => ['SHOPS & STOCK', 'items', 'Manage supported NPC inventory, vendor values and market stock.', '/admin/items', 'Open item operations', ['Start with NPC vendor definitions that already exist.', 'Add safe price and stock edits with consistent world-based economic scaling.', 'Player-to-player markets remain a separate future system.']],
-    'round-control' => ['ROUND CONTROL', 'settings', 'Schedule and inspect Seasonal and Blitz round transitions.', '/admin/settings', 'Open system settings', ['Expose active per-world cycle data and projected rollover time.', 'Require an explicit dry run, approval and archival before a destructive rollover.', 'Eternal must never reset automatically.']],
+    'round-control' => ['ROUND CONTROL', 'settings', 'Schedule and inspect Seasonal and Blitz round transitions.', '/admin/settings', 'Open system settings', ['Add a dry run that reports what a rollover would archive.']],
 ];
 
 const ITEM_SLOT_LABELS = ['head' => 'Head', 'chassis' => 'Chest armor', 'shoulders' => 'Shoulders', 'arms' => 'Arms', 'hands' => 'Hands', 'legs' => 'Legs', 'drive' => 'Feet / drive', 'reactor' => 'Reactor', 'module' => 'Utility module', 'weapon' => 'Weapon'];
@@ -150,9 +150,15 @@ function admin_page(string $path, array $user): bool
     [$first, $rest] = explode(' ', $name, 2) + [1 => 'MANAGEMENT'];
     $query = $text('q');
     $world = $worldParam('world');
-    $module('tool', $active, 'ADMIN TOOL', $first, $rest, $description, [
+    $cards = [
         ['DATA', 'Live module foundation', 'Read-only real data, filters and links to existing operational tools.', 'READ ONLY'],
-        ['NEXT', 'Editing controls', 'Validated, permission-scoped writes will be enabled after backend and gameplay checks.', 'PLANNED']], [
+        ['NEXT', 'Editing controls', 'Validated, permission-scoped writes will be enabled after backend and gameplay checks.', 'PLANNED']];
+    if ($slug === 'round-control') {
+        $cards = [['DATA', 'World rounds', 'The active round and end date of each world.', 'LIVE DATA'], ['EDIT', 'End date', 'Owner-only, confirmed and written to the audit log.', 'LIVE']];
+    } elseif ($slug === 'system-events') {
+        $cards = [['DATA', 'Server history', 'Round changes and scheduled job failures.', 'LIVE DATA']];
+    }
+    $module('tool', $active, 'ADMIN TOOL', $first, $rest, $description, $cards, [
         'slug' => $slug, 'toolName' => $name, 'destination' => $destination, 'destinationLabel' => $destinationLabel, 'steps' => $steps,
         'query' => $query, 'world' => $world, 'data' => admin_tool_data($slug, $query, $world)]);
     return true;
@@ -166,15 +172,22 @@ function admin_tool_data(string $slug, string $query, string $worldId): array
     $result = fn(array $rows, string $source, string $note, array $details = [], ?int $total = null) => ['rows' => $rows, 'total' => $total ?? count($rows), 'source' => $source, 'note' => $note, 'details' => $details];
     $defs = Items::definitions();
 
-    if ($slug === 'round-control' || $slug === 'system-events') {
+    if ($slug === 'system-events') {
+        $names = all_world_names();
+        $rows = array_map(fn($e) => $row(strtoupper($e['kind']), $e['message'], $names[$e['world_id']] ?? 'All worlds', $e['occurred_at'] . ' UTC'),
+            query('SELECT * FROM system_events ORDER BY id DESC LIMIT 100')->fetchAll());
+        $last = query("SELECT value FROM meta WHERE name='cron_last'")->fetchColumn();
+        return $result($rows, 'Server job history', 'Round changes and scheduled job failures from the last 90 days. A repeating failure is listed once an hour.',
+            ['Last scheduled run' => $last ?: 'Not run yet']);
+    }
+    if ($slug === 'round-control') {
         $status = admin_status();
         $online = array_column($status['servers'], 'playersOnline', 'id');
         $rows = array_map(fn($w) => $row($w['id'], $w['name'], "ONLINE / OPEN · ROUND {$w['round_no']}",
             $w['mode'] === 'eternal' ? 'PERMANENT' : ($w['ends_at'] ? date('n/j/Y', strtotime($w['ends_at'] . ' UTC')) : 'UNSCHEDULED'),
             "{$w['rate']}× rewards · " . ($w['months'] ?? 'No') . " months · " . ($online[$w['id']] ?? 0) . ' players online'), $worlds);
-        return $result($rows, 'Active world registry and monitored status', $slug === 'round-control'
-            ? 'Dates and rates reflect the current server registry. Round rollover is not manually available on this page.'
-            : "Live status sampled at {$status['sampledAt']}. Historical worker failure events require separate instrumentation.");
+        return $result($rows, 'Active world registry and monitored status',
+            'When a Seasonal or Blitz round reaches its end date, the scheduler archives it and starts a fresh one. Only an owner can move that date. Eternal never resets.');
     }
     if (in_array($slug, ['item-create', 'item-edit', 'item-types'], true)) {
         $rarities = array_map(fn($i, $name) => $row((string) $i, $name, "Equipment rarity tier $i", ($i + 1) . ' base BP', 'Item generation available through game item engine'), array_keys(Items::RARITIES), Items::RARITIES);
@@ -201,7 +214,7 @@ function admin_tool_data(string $slug, string $query, string $worldId): array
     if ($slug === 'bank-logs') {
         $like = like_term($query);
         $args = [$like, $like, $like];
-        $filter = "(a.title LIKE ? OR a.detail LIKE ? OR u.callsign LIKE ?) AND (a.title LIKE '%bank%' OR a.title LIKE '%vault%' OR a.detail LIKE '%bank%' OR a.detail LIKE '%vault%')";
+        $filter = "(a.title LIKE ? OR a.detail LIKE ? OR u.callsign LIKE ?) AND (a.title LIKE '%bank%' OR a.title LIKE '%vault%' OR a.detail LIKE '%bank%' OR a.detail LIKE '%vault%' OR a.title IN ('Deposited equipment','Withdrew equipment'))";
         if ($worldId !== '') {
             $filter .= ' AND a.server_id=?';
             $args[] = $worldId;

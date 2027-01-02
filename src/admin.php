@@ -7,7 +7,8 @@ const AUDIT_ACTIONS = ['server.settings.update', 'announcement.publish', 'announ
     'wasteland.location.manual_reset', 'wasteland.secret_branch.save', 'wasteland.dungeon_link.save', 'wasteland.secret_cache.save',
     'wasteland.first_clears.reconcile', 'item.test_grant', 'item.mythic_grant', 'account.note.create', 'account.note.delete',
     'staff.rank.create', 'staff.rank.update', 'staff.rank.delete', 'staff.assign', 'staff.revoke', 'player.character.edit', 'player.item.grant',
-    'player.item.remove', 'account.suspend', 'account.restore'];
+    'player.item.remove', 'account.suspend', 'account.restore',
+    'world.round.update'];
 const ACTIVITY_CATEGORIES = ['account', 'equipment', 'income', 'item'];
 const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
@@ -231,7 +232,53 @@ function admin_routes(array $user, array $body): array
         'DELETE players/items' => ['items.manage', fn() => admin_item_remove($user, $body)],
         'POST players/suspension' => ['accounts.suspend', fn() => admin_suspend($user, $body)],
         'DELETE players/suspension' => ['accounts.suspend', fn() => admin_restore($user, $body)],
+        'PATCH worlds/round' => ['owner', fn() => admin_round_update($id, $body)],
     ];
+}
+
+/**
+ * Moves the day a Seasonal or Blitz round ends. The rollover itself stays with
+ * the scheduler, so the new date must leave at least a day to change your mind.
+ */
+function admin_round_update(int $actor, array $body): array
+{
+    $world = world(is_string($body['worldId'] ?? null) ? $body['worldId'] : null);
+    if (!$world || $world['mode'] === 'eternal') {
+        throw new ApiError('Choose the current Seasonal or Blitz world. Eternal never resets.');
+    }
+    if (mb_strtoupper(trim((string) ($body['confirm'] ?? ''))) !== mb_strtoupper($world['name'])) {
+        throw new ApiError('Type ' . mb_strtoupper($world['name']) . ' to confirm.');
+    }
+    $utc = new DateTimeZone('UTC');
+    $old = new DateTimeImmutable($world['ends_at'], $utc);
+    $now = new DateTimeImmutable('now', $utc);
+    $day = is_string($body['endsOn'] ?? null) ? $body['endsOn'] : '';
+    $end = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', "$day {$old->format('H:i:s')}", $utc);
+    if (!$end || $end->format('Y-m-d') !== $day) {
+        throw new ApiError('Choose an end date.');
+    }
+    if ($end < $now->modify('+1 day') || $end > $now->modify('+36 months')) {
+        throw new ApiError('The round must end at least 24 hours from now and within 36 months.');
+    }
+    if ($end == $old) {
+        return ['ok' => true, 'endsOn' => $day];
+    }
+    if (!query("SELECT GET_LOCK('ironclad_worlds', 10)")->fetchColumn()) {
+        throw new ApiError('The worlds are being updated. Try again.', 409);
+    }
+    try {
+        $changed = query('UPDATE servers SET ends_at=? WHERE id=? AND is_active=1 AND ends_at=? AND ends_at > UTC_TIMESTAMP()',
+            [$end->format('Y-m-d H:i:s'), $world['id'], $world['ends_at']])->rowCount();
+    } finally {
+        query("SELECT RELEASE_LOCK('ironclad_worlds')");
+    }
+    if (!$changed) {
+        throw new ApiError('The round changed while you were editing. Reload and try again.', 409);
+    }
+    $summary = "{$world['name']} round {$world['round_no']} end moved from {$old->format('Y-m-d')} to $day";
+    audit($actor, 'world.round.update', 'world', $world['id'], $world['id'], $summary);
+    system_event('round', $world['id'], $summary);
+    return ['ok' => true, 'endsOn' => $day];
 }
 
 function api_admin(string $method, string $path, array $user, array $body): array

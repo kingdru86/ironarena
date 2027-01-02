@@ -404,3 +404,12 @@ CREATE TABLE IF NOT EXISTS account_notes (
   created_at VARCHAR(30) NOT NULL,
   KEY (user_id, created_at)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS system_events (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  kind VARCHAR(16) NOT NULL,
+  world_id VARCHAR(32) NULL,
+  message VARCHAR(255) NOT NULL,
+  occurred_at DATETIME NOT NULL,
+  KEY (occurred_at)
+) ENGINE=InnoDB;

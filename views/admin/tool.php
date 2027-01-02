@@ -29,5 +29,20 @@ $searchable = in_array($slug, ['user-inventory', 'user-stats', 'ai-behavior', 'b
   <?php else: ?>
     <p class="admin-tool-empty"><?= $query !== '' ? 'No matching records in this view.' : 'No saved records are available for this module yet.' ?></p>
   <?php endif; ?>
+  <?php if ($slug === 'round-control' && is_admin($user)): ?>
+    <?php foreach ($worlds as $w): if ($w['mode'] === 'eternal') { continue; } ?>
+      <section class="admin-section">
+        <div class="admin-section-title"><div><h2><?= e(mb_strtoupper($w['name'])) ?> ROUND <?= (int) $w['round_no'] ?></h2></div><p>Ends <?= e(substr((string) $w['ends_at'], 0, 10)) ?> (UTC). On that date the world starts fresh.</p></div>
+        <form class="staff-form" data-send="PATCH worlds/round" data-confirm="Move the end of the <?= e($w['name']) ?> round?">
+          <input type="hidden" name="worldId" value="<?= e($w['id']) ?>">
+          <div class="admin-fields">
+            <label><span>NEW END DATE</span><input type="date" name="endsOn" value="<?= e(substr((string) $w['ends_at'], 0, 10)) ?>" min="<?= gmdate('Y-m-d', time() + 2 * 86400) ?>" required></label>
+            <label><span>TYPE <?= e(mb_strtoupper($w['name'])) ?> TO CONFIRM</span><input name="confirm" autocomplete="off" required></label>
+          </div>
+          <div class="admin-save"><button class="portal-primary" type="submit">SAVE END DATE</button><p role="status" aria-live="polite"></p></div>
+        </form>
+      </section>
+    <?php endforeach; ?>
+  <?php endif; ?>
   <details class="admin-tool-next"><summary>Next development steps</summary><ol><?php foreach ($steps as $step): ?><li><?= e($step) ?></li><?php endforeach; ?></ol></details>
 </section>

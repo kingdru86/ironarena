@@ -41,6 +41,10 @@ accounts, set `ADMIN_USERS` (comma separated usernames) on the `web` service.
 - **Edit a character** (`/admin/users`, open a player, then a robot): name, level, rebirth, XP,
   attributes, credits, supplies and equipment. Each change needs a reason and is logged.
 - **Suspend an account** (same player page): blocks sign-in without deleting anything.
+- **Round control** (`/admin/tools/round-control`, owner only): move the day a Seasonal or Blitz
+  round ends. It has to be at least 24 hours away.
+- **System events** (`/admin/tools/system-events`): round changes, scheduled job failures and the
+  last scheduled run.
 
 
 ## The design

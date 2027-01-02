@@ -29,11 +29,11 @@ $groups = [
         ['users', '/admin/users', 'Edit User (details)'], ['users', '/admin/tools/user-inventory', 'Edit User Inventory'], ['users', '/admin/tools/user-stats', 'Edit Stats & Equipment'], ['users', '/admin/tools/ai-behavior', 'AI Behavior Settings', true]],
     'Items' => [['items', '/admin/items', 'Item Operations'], ['items', '/admin/tools/item-create', 'Create New Item', true], ['items', '/admin/tools/item-edit', 'Edit Item', true],
         ['items', '/admin/tools/item-types', 'Item Types & Rarities', true], ['items', '/admin/items', 'Controlled Test Grant']],
-    'Logs' => [['activity', '/admin/activity', 'Player Activity'], ['activity', '/admin/activity?category=income', 'Economy Logs', true], ['activity', '/admin/tools/bank-logs', 'Bank Transfer Logs', true],
+    'Logs' => [['activity', '/admin/activity', 'Player Activity'], ['activity', '/admin/activity?category=income', 'Economy Logs', true], ['activity', '/admin/tools/bank-logs', 'Bank Transfer Logs'],
         ['activity', '/admin/activity?category=item', 'Item Transfer Logs', true], ['activity', '/admin/activity', 'Administrator Logs']],
     'World Management' => [['hall-of-fame', '/admin/hall-of-fame', 'Hall Of Fame'], ['servers', '/admin/wastelands', 'Wastelands Management'], ['items', '/admin/tools/enemies', 'Enemies & Bosses', true],
-        ['items', '/admin/tools/shops', 'Shops & Stock', true], ['settings', '/admin/wastelands', 'Explore Areas', true], ['settings', '/admin/tools/round-control', 'Round Control', true]],
-    'Special' => [['announcements', '/admin/announcements', 'Edit Newspaper'], ['activity', '/admin/tools/system-events', 'System Events', true], ['index', '/newspaper', 'Back To Game']],
+        ['items', '/admin/tools/shops', 'Shops & Stock', true], ['settings', '/admin/wastelands', 'Explore Areas', true], ['settings', '/admin/tools/round-control', 'Round Control']],
+    'Special' => [['announcements', '/admin/announcements', 'Edit Newspaper'], ['activity', '/admin/tools/system-events', 'System Events'], ['index', '/newspaper', 'Back To Game']],
 ];
 // Staff only see the pages their rank includes.
 $groups = array_filter(array_map(fn(array $links) => array_values(array_filter($links, fn(array $l) => admin_allows($user, $l[1]))), $groups));

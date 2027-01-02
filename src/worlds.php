@@ -15,6 +15,20 @@ function add_months(DateTimeImmutable $start, int $months): DateTimeImmutable
     return $first->setDate((int) $first->format('Y'), (int) $first->format('n'), $day);
 }
 
+/** Server history for staff. Never allowed to break the job that reports it. */
+function system_event(string $kind, ?string $worldId, string $message): void
+{
+    try {
+        $message = mb_substr($message, 0, 255);
+        // A failing job runs every few minutes: one line an hour is enough.
+        if (!query('SELECT 1 FROM system_events WHERE kind=? AND message=? AND world_id<=>? AND occurred_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR LIMIT 1', [$kind, $message, $worldId])->fetchColumn()) {
+            query('INSERT INTO system_events(kind,world_id,message,occurred_at) VALUES (?,?,?,UTC_TIMESTAMP())', [$kind, $worldId, $message]);
+        }
+    } catch (Throwable $error) {
+        error_log('system_event: ' . $error->getMessage());
+    }
+}
+
 /** Creates missing worlds and rolls finished rounds over. Safe to run repeatedly (cron and first request). */
 function rotate_worlds(?DateTimeImmutable $now = null): void
 {
@@ -46,6 +60,7 @@ function rotate_worlds(?DateTimeImmutable $now = null): void
             query('UPDATE servers SET is_active=0 WHERE id=?', [$row['id']]);
             query($insert, [$mode . '-' . $start->format('Ymd'), $mode, $row['round_no'] + 1, $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s')]);
             $pdo->commit();
+            system_event('round', $mode . '-' . $start->format('Ymd'), "{$rule['name']} round " . ($row['round_no'] + 1) . " started; round {$row['round_no']} was archived");
         }
     } finally {
         query("SELECT RELEASE_LOCK('ironclad_worlds')");
