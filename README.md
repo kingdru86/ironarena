@@ -51,7 +51,8 @@ accounts, set `ADMIN_USERS` (comma separated usernames) on the `web` service.
 
 Page markup follows the original. `public/assets/css/` holds the original stylesheets, compiled
 once with Tailwind, so the server needs no Node. Bootstrap 5 is loaded underneath them, so the
-original styles win. `public/game/` is copied unchanged.
+original styles win. `public/game/` is the original client, except that
+equipped items are no longer listed in the backpack (the Forge still lists them for upgrades).
 
 ## What is included
 

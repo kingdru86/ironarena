@@ -37,7 +37,7 @@
     trader.querySelectorAll('[data-trader-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.traderView === mode)));
     $('traderBody').hidden = mode === 'sell';
     armory.classList.toggle('hidden', document.body.dataset.view === 'shop' && mode === 'buy');
-    $('traderMessage').textContent = mode === 'sell' ? 'Select an item in your backpack to see its sale price. Equipped and loadout items must be removed first.' : '';
+    $('traderMessage').textContent = mode === 'sell' ? 'Select an item in your backpack to see its sale price. Equipped items are not listed. Loadout items must be removed from the loadout first.' : '';
     if (mode === 'sell') renderEquipment();
   }
   scenes.shop.addEventListener('click', async event => {
