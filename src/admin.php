@@ -1,11 +1,13 @@
 <?php
 declare(strict_types=1);
 
-/** Staff panel. The only role is owner: the accounts named in ADMIN_USERS. */
+/** Staff panel. Who may do what is decided in staff.php. */
 
 const AUDIT_ACTIONS = ['server.settings.update', 'announcement.publish', 'announcement.delete', 'wasteland.location.create', 'wasteland.location.update',
     'wasteland.location.manual_reset', 'wasteland.secret_branch.save', 'wasteland.dungeon_link.save', 'wasteland.secret_cache.save',
-    'wasteland.first_clears.reconcile', 'item.test_grant', 'item.mythic_grant', 'account.note.create', 'account.note.delete'];
+    'wasteland.first_clears.reconcile', 'item.test_grant', 'item.mythic_grant', 'account.note.create', 'account.note.delete',
+    'staff.rank.create', 'staff.rank.update', 'staff.rank.delete', 'staff.assign', 'staff.revoke', 'player.character.edit', 'player.item.grant',
+    'player.item.remove', 'account.suspend', 'account.restore'];
 const ACTIVITY_CATEGORIES = ['account', 'equipment', 'income', 'item'];
 const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
@@ -90,9 +92,9 @@ function admin_user_summary(array $user): array
     $characters = [];
     $saves = query('SELECT server_id,payload FROM saves WHERE user_id=?', [$user['id']])->fetchAll();
     foreach ($saves as $save) {
-        foreach (from_json($save['payload']) as $build) {
+        foreach (from_json($save['payload']) as $slot => $build) {
             if ($build) {
-                $characters[] = ['publicCharacterId' => $build['publicCharacterId'] ?? '', 'name' => $build['name'], 'worldId' => $save['server_id'],
+                $characters[] = ['slot' => $slot, 'publicCharacterId' => $build['publicCharacterId'] ?? '', 'name' => $build['name'], 'worldId' => $save['server_id'],
                     'worldName' => $names[$save['server_id']] ?? $save['server_id'], 'active' => in_array($save['server_id'], $active, true),
                     'level' => $build['progression']['level'] ?? 1, 'rebirth' => $build['progression']['rebirth'] ?? 0, 'battlePower' => Items::power($build)];
             }
@@ -193,36 +195,52 @@ function require_text(mixed $value, int $min, int $max, string $error): string
     return $value;
 }
 
+/** "METHOD route" => [permission needed, handler]. Anything not listed does not exist. */
+function admin_routes(array $user, array $body): array
+{
+    $id = (int) $user['id'];
+    return [
+        'GET status' => ['staff', fn() => admin_status()],
+        'POST users/notes' => ['players.notes', fn() => admin_note_add($id, $user['callsign'], $body)],
+        'DELETE users/notes' => ['players.notes', fn() => admin_note_delete($id, $body)],
+        'POST announcements' => ['announcements.manage', fn() => admin_announcement_add($id, $body)],
+        'DELETE announcements' => ['announcements.manage', fn() => admin_announcement_delete($id, $body)],
+        'POST items/test-grant' => ['items.manage', fn() => admin_grant($user, $body, false)],
+        'POST items/kingdru-mythic' => ['owner', fn() => admin_grant($user, $body, true)],
+        'GET hall-of-fame/backfill' => ['hall.manage', fn() => admin_hall_status()],
+        'POST hall-of-fame/backfill' => ['hall.manage', fn() => admin_hall_backfill($body)],
+        'POST starter-kit-backfill' => ['items.manage', fn() => admin_starter_backfill($body)],
+        'GET wastelands' => ['wastelands.manage', fn() => admin_wl_locations()],
+        'POST wastelands' => ['wastelands.manage', fn() => admin_wl_create($id, $body)],
+        'PATCH wastelands' => ['wastelands.manage', fn() => admin_wl_update($id, $body)],
+        'POST wastelands/reset' => ['wastelands.manage', fn() => admin_wl_reset($id, $body)],
+        'POST wastelands/first-clears' => ['wastelands.manage', fn() => admin_wl_first_clears($id, $body)],
+        'GET wastelands/secret-branches' => ['wastelands.manage', fn() => admin_wl_branches()],
+        'POST wastelands/secret-branches' => ['wastelands.manage', fn() => admin_wl_branch_save($id, $body)],
+        'GET wastelands/dungeon-links' => ['wastelands.manage', fn() => admin_wl_links()],
+        'POST wastelands/dungeon-links' => ['wastelands.manage', fn() => admin_wl_link_save($id, $body)],
+        'GET wastelands/secret-caches' => ['wastelands.manage', fn() => admin_wl_caches()],
+        'POST wastelands/secret-caches' => ['wastelands.manage', fn() => admin_wl_cache_save($id, $body)],
+        'POST staff/ranks' => ['owner', fn() => admin_rank_add($id, $body)],
+        'PATCH staff/ranks' => ['owner', fn() => admin_rank_save($id, $body)],
+        'DELETE staff/ranks' => ['owner', fn() => admin_rank_delete($id, $body)],
+        'POST staff/assignments' => ['owner', fn() => admin_staff_assign($id, $body)],
+        'DELETE staff/assignments' => ['owner', fn() => admin_staff_revoke($id, $body)],
+        'PATCH players/character' => ['players.edit', fn() => admin_character_save($user, $body)],
+        'POST players/items' => ['items.manage', fn() => admin_item_give($user, $body)],
+        'DELETE players/items' => ['items.manage', fn() => admin_item_remove($user, $body)],
+        'POST players/suspension' => ['accounts.suspend', fn() => admin_suspend($user, $body)],
+        'DELETE players/suspension' => ['accounts.suspend', fn() => admin_restore($user, $body)],
+    ];
+}
+
 function api_admin(string $method, string $path, array $user, array $body): array
 {
-    if (!is_admin($user)) {
-        throw new ApiError('Administrator access required.', 403);
-    }
-    $id = (int) $user['id'];
-    return match ("$method " . substr($path, strlen('/api/admin/'))) {
-        'GET status' => admin_status(),
-        'POST users/notes' => admin_note_add($id, $user['callsign'], $body),
-        'DELETE users/notes' => admin_note_delete($id, $body),
-        'POST announcements' => admin_announcement_add($id, $body),
-        'DELETE announcements' => admin_announcement_delete($id, $body),
-        'POST items/test-grant' => admin_grant($user, $body, false),
-        'POST items/kingdru-mythic' => admin_grant($user, $body, true),
-        'GET hall-of-fame/backfill' => admin_hall_status(),
-        'POST hall-of-fame/backfill' => admin_hall_backfill($body),
-        'POST starter-kit-backfill' => admin_starter_backfill($body),
-        'GET wastelands' => admin_wl_locations(),
-        'POST wastelands' => admin_wl_create($id, $body),
-        'PATCH wastelands' => admin_wl_update($id, $body),
-        'POST wastelands/reset' => admin_wl_reset($id, $body),
-        'POST wastelands/first-clears' => admin_wl_first_clears($id, $body),
-        'GET wastelands/secret-branches' => admin_wl_branches(),
-        'POST wastelands/secret-branches' => admin_wl_branch_save($id, $body),
-        'GET wastelands/dungeon-links' => admin_wl_links(),
-        'POST wastelands/dungeon-links' => admin_wl_link_save($id, $body),
-        'GET wastelands/secret-caches' => admin_wl_caches(),
-        'POST wastelands/secret-caches' => admin_wl_cache_save($id, $body),
-        default => throw new ApiError('This feature is not available yet.', 404),
-    };
+    require_permission($user, 'staff');
+    [$permission, $handler] = admin_routes($user, $body)["$method " . substr($path, strlen('/api/admin/'))]
+        ?? throw new ApiError('This feature is not available yet.', 404);
+    require_permission($user, $permission);
+    return $handler();
 }
 
 function admin_note_add(int $actor, string $callsign, array $body): array

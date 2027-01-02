@@ -16,7 +16,7 @@ $links = $user
       <?php if ($showCallsign): ?><span class="site-pilot-label">PILOT / <?= e(strtoupper($user['callsign'])) ?></span><?php endif; ?>
       <details class="site-account-menu"><summary>ACCOUNT</summary><nav aria-label="Account and help">
         <a href="/servers">SWITCH WORLD</a><a href="/characters">SWITCH ROBOT</a><a href="/field-manual">FIELD MANUAL</a>
-        <?php if (is_admin($user)): ?><a href="/admin">ADMIN</a><?php endif; ?>
+        <?php if (is_staff($user)): ?><a href="/admin">ADMIN</a><?php endif; ?>
         <a href="/login" data-signout>SIGN OUT</a>
       </nav></details>
     <?php else: ?>

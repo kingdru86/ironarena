@@ -35,6 +35,14 @@ Round 1 of each timed world starts the day you first run it.
 The account with username `kingdru` is the administrator; open **Account → Admin**. To use other
 accounts, set `ADMIN_USERS` (comma separated usernames) on the `web` service.
 
+### Staff and player tools
+- **Staff ranks** (`/admin/staff`): Administrator, Moderator and Support, plus your own. Ranks start
+  with no permissions; tick what each may do, then give one to an account at `/admin/staff/manage`.
+- **Edit a character** (`/admin/users`, open a player, then a robot): name, level, rebirth, XP,
+  attributes, credits, supplies and equipment. Each change needs a reason and is logged.
+- **Suspend an account** (same player page): blocks sign-in without deleting anything.
+
+
 ## The design
 
 Page markup follows the original. `public/assets/css/` holds the original stylesheets, compiled

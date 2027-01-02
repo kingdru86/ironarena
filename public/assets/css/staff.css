@@ -1,0 +1,13 @@
+/* Staff pages: the few controls the original admin styles do not cover. */
+.staff-permissions{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin-top:12px}
+.staff-permissions label{display:flex;gap:10px;align-items:flex-start;padding:12px;background:#11161c;border:1px solid #39434c;cursor:pointer}
+.staff-permissions input{margin-top:2px;accent-color:#ff6b2d}
+.staff-permissions b{display:block;color:#eee;font:700 12px Arial,sans-serif}
+.staff-permissions small{display:block;margin-top:4px;color:#89949a;font:11px/1.4 Arial,sans-serif}
+.staff-form [role=status]{margin:8px 0 0;color:#aab2b6;font-size:12px}
+.staff-form .admin-save [role=status]{margin:0}
+.staff-form [role=status].error{color:#ff9a83}
+td .staff-form .admin-remove{margin:0}
+.admin-shell .admin-fields{background:#171d24;border:1px solid #46515a}
+.admin-shell .admin-save{margin-top:14px}
+@media(max-width:1050px){.admin-shell .admin-fields label.wide{grid-column:1/-1}}

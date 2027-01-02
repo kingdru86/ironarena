@@ -53,6 +53,44 @@
     } catch {}
   }, 30000);
 
+  // ---- Staff forms: <form data-send="METHOD route"> sends its fields as JSON. ----
+  $$('form[data-send]').forEach(form => {
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const status = $('[role="status"]', form), button = $('button[type="submit"]', form);
+      const [method, route] = form.dataset.send.split(' ');
+      const body = {};
+      for (const field of form.elements) {
+        if (!field.name) continue;
+        if (field.name.endsWith('[]')) {
+          const key = field.name.slice(0, -2);
+          body[key] ??= [];
+          if (field.checked) body[key].push(field.value);
+        } else {
+          body[field.name] = 'int' in field.dataset ? Number(field.value) : field.value;
+        }
+      }
+      if (form.dataset.confirm && !confirm(form.dataset.confirm)) return;
+      if (form.dataset.ask) {
+        const answer = prompt('Reason (kept in the audit log):');
+        if (answer === null) return;
+        body[form.dataset.ask] = answer;
+      }
+      button.disabled = true;
+      status.classList.remove('error');
+      status.textContent = 'Saving…';
+      try {
+        await api(route, method, body);
+        if (form.dataset.done) location.assign(form.dataset.done);
+        else location.reload();
+      } catch (error) {
+        status.classList.add('error');
+        status.textContent = error.message;
+        button.disabled = false;
+      }
+    });
+  });
+
   // ---- Account notes ----
   const notes = $('[data-notes]');
   if (notes) {

@@ -368,6 +368,34 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   KEY (occurred_at)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS staff_ranks (
+  id VARCHAR(36) PRIMARY KEY,
+  name VARCHAR(32) NOT NULL,
+  permissions TEXT NOT NULL,
+  is_default TINYINT(1) NOT NULL DEFAULT 0
+) ENGINE=InnoDB;
+
+INSERT IGNORE INTO staff_ranks(id,name,permissions,is_default) VALUES
+  ('administrator','Administrator','[]',1),
+  ('moderator','Moderator','[]',1),
+  ('support','Support','[]',1);
+
+CREATE TABLE IF NOT EXISTS staff_assignments (
+  user_id INT UNSIGNED PRIMARY KEY,
+  rank_id VARCHAR(36) NOT NULL,
+  assigned_by INT UNSIGNED NOT NULL,
+  assigned_at VARCHAR(30) NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS suspensions (
+  user_id INT UNSIGNED PRIMARY KEY,
+  reason VARCHAR(200) NOT NULL,
+  suspended_by INT UNSIGNED NOT NULL,
+  suspended_at VARCHAR(30) NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS account_notes (
   id CHAR(36) PRIMARY KEY,
   user_id INT UNSIGNED NOT NULL,

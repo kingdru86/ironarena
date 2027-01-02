@@ -7,7 +7,7 @@
   <button class="portal-primary" type="button" <?= $ready ? '' : 'disabled' ?>>GIVE TEST ITEM</button>
   <p role="status" aria-live="polite"></p>
 </section>
-<?php if (strtoupper($callsign) === 'KINGDRU'): ?>
+<?php if (is_admin($user) && strtoupper($callsign) === 'KINGDRU'): ?>
   <section class="admin-test-item" aria-labelledby="kingdru-mythic-title" data-grant="kingdru-mythic">
     <span>03.5 / OWNER MYTHIC GRANT</span>
     <h2 id="kingdru-mythic-title">KINGDRU MYTHIC ARMAMENT</h2>

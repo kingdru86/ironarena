@@ -14,6 +14,7 @@ require __DIR__ . '/wasteland.php';
 require __DIR__ . '/arena.php';
 require __DIR__ . '/ai.php';
 require __DIR__ . '/friends.php';
+require __DIR__ . '/staff.php';
 require __DIR__ . '/admin.php';
 require __DIR__ . '/admin_wastelands.php';
 require __DIR__ . '/admin_pages.php';

@@ -24,9 +24,9 @@ $when = function (?string $iso, string $format = 'datetime'): string {
 };
 $groups = [
     'General' => [['index', '/admin', 'Index'], ['settings', '/admin/settings', 'Basic Settings'], ['announcements', '/admin/announcements', 'Add Announcement']],
-    'Staff Roles' => [['users', '/admin/tools/staff-roles', 'View Staff Roles', true], ['users', '/admin/tools/staff-access', 'Grant Staff Access', true]],
+    'Staff Roles' => [['staff', '/admin/staff', 'Staff Ranks'], ['staff', '/admin/staff/create', 'Create Rank'], ['staff', '/admin/staff/manage', 'Manage Staff']],
     'Users' => [['users', '/admin/users?type=players', 'Player Directory'], ['users', '/admin/users?type=ai', 'AI Bot Directory'], ['users', '/admin/users?create=1#admin-user-create', 'Create User (setup)'],
-        ['users', '/admin/users', 'Edit User (details)'], ['users', '/admin/tools/user-inventory', 'Edit User Inventory', true], ['users', '/admin/tools/user-stats', 'Edit Stats & Equipment', true], ['users', '/admin/tools/ai-behavior', 'AI Behavior Settings', true]],
+        ['users', '/admin/users', 'Edit User (details)'], ['users', '/admin/tools/user-inventory', 'Edit User Inventory'], ['users', '/admin/tools/user-stats', 'Edit Stats & Equipment'], ['users', '/admin/tools/ai-behavior', 'AI Behavior Settings', true]],
     'Items' => [['items', '/admin/items', 'Item Operations'], ['items', '/admin/tools/item-create', 'Create New Item', true], ['items', '/admin/tools/item-edit', 'Edit Item', true],
         ['items', '/admin/tools/item-types', 'Item Types & Rarities', true], ['items', '/admin/items', 'Controlled Test Grant']],
     'Logs' => [['activity', '/admin/activity', 'Player Activity'], ['activity', '/admin/activity?category=income', 'Economy Logs', true], ['activity', '/admin/tools/bank-logs', 'Bank Transfer Logs', true],
@@ -35,7 +35,10 @@ $groups = [
         ['items', '/admin/tools/shops', 'Shops & Stock', true], ['settings', '/admin/wastelands', 'Explore Areas', true], ['settings', '/admin/tools/round-control', 'Round Control', true]],
     'Special' => [['announcements', '/admin/announcements', 'Edit Newspaper'], ['activity', '/admin/tools/system-events', 'System Events', true], ['index', '/newspaper', 'Back To Game']],
 ];
+// Staff only see the pages their rank includes.
+$groups = array_filter(array_map(fn(array $links) => array_values(array_filter($links, fn(array $l) => admin_allows($user, $l[1]))), $groups));
 ?>
+<link rel="stylesheet" href="/assets/css/staff.css">
 <div class="portal-shell admin-shell" data-presence>
   <?php site_header('admin', 'admin'); ?>
   <aside class="admin-status-rail" aria-label="Live game status">
@@ -64,7 +67,7 @@ $groups = [
           </section>
         <?php endforeach; ?>
       </nav>
-      <div class="admin-sidebar-note"><b>Staff Online:</b><strong><i></i> OWNER</strong><small>Explicit permissions active</small></div>
+      <div class="admin-sidebar-note"><b>Staff Online:</b><strong><i></i> <?= e(mb_strtoupper((string) $staff['rank'])) ?></strong><small>Explicit permissions active</small></div>
     </aside>
     <?php if ($section === 'index'): ?>
       <main class="admin-main"><?php require __DIR__ . '/admin/index.php'; ?></main>

@@ -4,8 +4,6 @@ declare(strict_types=1);
 const ADMIN_TOOLS = [
     'bank-logs' => ['BANK TRANSFER LOGS', 'activity', 'Inspect vault and transfer history when supported by the event ledger.', '/admin/activity', 'Open recorded player activity', ['Implement bank-specific transaction search and retention rules.', 'Show precise world and character scope and amounts, preserving private account data.']],
     'system-events' => ['SYSTEM EVENTS', 'activity', 'Inspect server health, job errors and background maintenance history.', '/admin/activity', 'Open existing activity and audit logs', ['Collect scheduler, save, migration and server failure events safely.', 'Restrict sensitive operational details to authorized administrators.']],
-    'staff-roles' => ['STAFF ROLES', 'users', 'Review staff assignments and permission policy.', '/admin/users', 'Open player directory', ['Current production permissions use owner-only server allowlisting.', 'Read-only staff role listing and assignments must be built with server-verified permissions.']],
-    'staff-access' => ['STAFF ACCESS', 'users', 'Grant, revoke and audit staff privileges.', '/admin/activity', 'Open administrator audit log', ['Implement role assignments and independent granular grants.', 'Prevent staff from granting permissions greater than their own.', 'Record actor, change, reason and target in an audit trail.']],
     'user-inventory' => ['USER INVENTORY', 'users', 'Inspect and eventually correct the player and AI inventories.', '/admin/users', 'Find a player or AI pilot', ['Choose a specific world and robot first.', 'Read real saved backpacks, equipment, materials and vault state.', 'Enable edited inventory only with revision checks, equipment validation and audited corrections.']],
     'user-stats' => ['PLAYER STATS & EQUIPMENT', 'users', 'Edit progression, attributes and equipment with BP recalculation.', '/admin/users', 'Find a player or AI pilot', ['Choose the account, world and character.', 'Validate class, level, rebirth, stat budget and item ownership.', 'Recalculate Battle Power and refresh current HOF rankings after an audited save.']],
     'ai-behavior' => ['AI BEHAVIOR', 'users', 'Customize the autonomous pilots through sliders and bounded rules.', '/admin/users?type=ai', 'Open AI bot directory', ['Configure each AI independently by world.', 'Add aggression, ambition, risk, activity and economy sliders, plus saved presets.', 'Validate structured instructions and coordinate writes with the AI tick scheduler.']],
@@ -20,15 +18,47 @@ const ADMIN_TOOLS = [
 const ITEM_SLOT_LABELS = ['head' => 'Head', 'chassis' => 'Chest armor', 'shoulders' => 'Shoulders', 'arms' => 'Arms', 'hands' => 'Hands', 'legs' => 'Legs', 'drive' => 'Feet / drive', 'reactor' => 'Reactor', 'module' => 'Utility module', 'weapon' => 'Weapon'];
 const ITEM_RECIPE_NAMES = ['common-equipment' => 'Common equipment', 'uncommon-equipment' => 'Uncommon equipment', 'rare-equipment' => 'Rare equipment'];
 
+/** What each page needs. "owner" pages manage staff themselves. */
+const ADMIN_PAGE_PERMISSIONS = [
+    '/admin' => 'staff', '/admin/users' => 'players.view', '/admin/users/character' => 'players.view', '/admin/announcements' => 'announcements.manage',
+    '/admin/activity' => 'logs.view', '/admin/items' => 'items.manage', '/admin/hall-of-fame' => 'hall.manage', '/admin/settings' => 'worlds.view',
+    '/admin/wastelands' => 'wastelands.manage', '/admin/staff' => 'owner', '/admin/staff/create' => 'owner', '/admin/staff/manage' => 'owner',
+    '/admin/tools/bank-logs' => 'logs.view', '/admin/tools/system-events' => 'logs.view', '/admin/tools/staff-roles' => 'owner', '/admin/tools/staff-access' => 'owner',
+    '/admin/tools/user-inventory' => 'players.view', '/admin/tools/user-stats' => 'players.view', '/admin/tools/ai-behavior' => 'ai.view',
+    '/admin/tools/item-create' => 'items.manage', '/admin/tools/item-edit' => 'items.manage', '/admin/tools/item-types' => 'items.manage',
+    '/admin/tools/shops' => 'items.manage', '/admin/tools/enemies' => 'worlds.view', '/admin/tools/round-control' => 'worlds.view',
+];
+
+function admin_allows(array $user, string $path): bool
+{
+    $route = (string) parse_url($path, PHP_URL_PATH);
+    // The AI tab of the user directory has its own permission.
+    $needed = $route === '/admin/users' && str_contains($path, 'type=ai') ? 'ai.view' : (ADMIN_PAGE_PERMISSIONS[$route] ?? null);
+    return match ($needed) {
+        null => true,
+        'staff' => is_staff($user),
+        'owner' => is_admin($user),
+        default => can($user, $needed),
+    };
+}
+
 /** Renders every /admin page. Returns false when the path is not an admin page. */
 function admin_page(string $path, array $user): bool
 {
     $title = 'IRONCLAD — Robot Arena';
+    if (isset(ADMIN_PAGE_PERMISSIONS[$path]) && !admin_allows($user, $path === '/admin/users' && ($_GET['type'] ?? null) === 'ai' ? "$path?type=ai" : $path)) {
+        http_response_code(403);
+        notice_page('ACCESS DENIED', 'Your staff rank does not include this page.', '/admin', 'RETURN TO ADMINISTRATION');
+        return true;
+    }
+    if ($path === '/admin/tools/staff-roles' || $path === '/admin/tools/staff-access') {
+        redirect($path === '/admin/tools/staff-access' ? '/admin/staff/manage' : '/admin/staff');
+    }
     $text = fn(string $key, int $max = 64) => admin_query_text($_GET[$key] ?? '', $max);
     $worlds = worlds();
     $worldParam = fn(string $key) => world($text($key, 40)) ? $text($key, 40) : '';
     $base = ['title' => $title, 'css' => 'admin', 'script' => 'admin', 'worlds' => $worlds, 'status' => admin_status(), 'user' => $user,
-        'active' => 'index', 'header' => null, 'cards' => []];
+        'active' => 'index', 'header' => null, 'cards' => [], 'staff' => staff_of($user)];
     $module = fn(string $view, string $active, string $eyebrow, string $h1, string $accent, string $description, array $cards, array $data = []) =>
         page('admin', $data + ['section' => $view, 'active' => $active, 'header' => compact('eyebrow', 'h1', 'accent', 'description'), 'cards' => $cards] + $base);
 
@@ -52,12 +82,30 @@ function admin_page(string $path, array $user): bool
                 $wanted = (int) $text('user', 20);
                 if ($wanted && ($row = query('SELECT * FROM users WHERE id=?', [$wanted])->fetch())) {
                     $data['selected'] = admin_user_summary($row);
-                    $data['notes'] = admin_notes($wanted);
+                    $data['notes'] = can($user, 'players.notes') ? admin_notes($wanted) : [];
+                    $data['suspension'] = suspension($wanted);
                 }
             }
             $module('users', 'users', 'USERS', 'USER', 'MANAGEMENT.', 'Manage players and AI pilots from one MCCodes-inspired directory, styled for Ironclad. Character changes require audited server-side actions.', [
                 ['02.1', 'User Directory', 'Browse players or AI pilots, 25 records per page.', 'LIVE'], ['02.2', 'Character Details', 'Inspect saved player and AI progression with world context.', 'LIVE'],
                 ['02.3', 'Account Notes', 'Read and write existing audited player support notes.', 'LIVE'], ['02.4', 'Advanced Editing', 'Validated player, AI behavior, equipment and attribute editing.', 'PLANNED']], $data);
+            return true;
+        case '/admin/users/character':
+            $record = admin_character((int) $text('user', 20), $text('world', 40), (int) $text('slot', 2));
+            if (!$record) {
+                return false;
+            }
+            $module('character', 'users', 'CHARACTER EDITOR', 'EDIT', 'CHARACTER.', 'Change one saved robot. Every change needs a reason and is written to the audit log and the player’s activity record.', [], ['record' => $record]);
+            return true;
+        case '/admin/staff':
+            $module('staff_ranks', 'staff', 'STAFF', 'STAFF', 'RANKS.', 'Choose what each rank may do. Ranks start with no permissions. Owner accounts always have all of them and cannot be changed here.', [], ['ranks' => staff_ranks()]);
+            return true;
+        case '/admin/staff/create':
+            $module('staff_create', 'staff', 'STAFF', 'CREATE', 'RANK.', 'Add a custom rank, then choose its permissions.', []);
+            return true;
+        case '/admin/staff/manage':
+            $module('staff_manage', 'staff', 'STAFF', 'MANAGE', 'STAFF.', 'Give a rank to an existing account, change it or take it away.', [],
+                ['ranks' => staff_ranks(), 'members' => staff_members()]);
             return true;
         case '/admin/announcements':
             $module('announcements', 'announcements', 'ANNOUNCEMENTS', 'NEWS', 'DESK.', 'Publish official updates to every world or to one active server. Recent notices appear beside each character’s private activity in the newspaper.', [],
@@ -128,12 +176,6 @@ function admin_tool_data(string $slug, string $query, string $worldId): array
             ? 'Dates and rates reflect the current server registry. Round rollover is not manually available on this page.'
             : "Live status sampled at {$status['sampledAt']}. Historical worker failure events require separate instrumentation.");
     }
-    if ($slug === 'staff-roles' || $slug === 'staff-access') {
-        $owners = array_values(array_unique(array_filter(array_map('trim', explode(',', strtolower(env('ADMIN_USERS', 'kingdru')))))));
-        $rows = array_map(fn($i) => $row((string) ($i + 1), 'OWNER ' . ($i + 1), 'Server-configured owner allowlist', 'ALL ADMIN PERMISSIONS', 'Identifier hidden in directory view'), array_keys($owners));
-        return $result($rows, 'Server-configured staff allowlist', 'Staff grants are controlled by server secrets; this page can inspect their count and authority, but cannot safely create or revoke privileges without a role-management backend.',
-            ['Configured owner identities' => (string) count($owners), 'Role model' => 'Owner only', 'Persistent role editor' => 'Not enabled']);
-    }
     if (in_array($slug, ['item-create', 'item-edit', 'item-types'], true)) {
         $rarities = array_map(fn($i, $name) => $row((string) $i, $name, "Equipment rarity tier $i", ($i + 1) . ' base BP', 'Item generation available through game item engine'), array_keys(Items::RARITIES), Items::RARITIES);
         $slots = array_map(fn($id, $label) => $row($id, $label, 'Equipment slot', 'ACTIVE', 'Requires validated character inventory when editing'), array_keys(ITEM_SLOT_LABELS), ITEM_SLOT_LABELS);
@@ -203,7 +245,7 @@ function admin_tool_data(string $slug, string $query, string $worldId): array
             $extra = $slug === 'user-inventory'
                 ? 'Equipped ' . count($worn) . ' · Backpack ' . count($inv['items'] ?? []) . ' · Stash ' . count($inv['stash'] ?? []) . ' · Materials ' . count($inv['materialItems'] ?? []) . ' · Consumables ' . count($inv['consumableItems'] ?? []) . ' · Credits ' . ($inv['silver'] ?? 0)
                 : 'STR ' . ($a['strength'] ?? '—') . ' · INT ' . ($a['intelligence'] ?? '—') . ' · WIL ' . ($a['willpower'] ?? '—') . ' · DEX ' . ($a['dexterity'] ?? '—') . ' · Rebirth ' . ($build['progression']['rebirth'] ?? 0) . ' · XP ' . ($build['progression']['xp'] ?? 0);
-            $link = !empty($build['publicCharacterId']) ? '/robots/' . rawurlencode($build['publicCharacterId']) : null;
+            $link = '/admin/users/character?' . http_build_query(['user' => $account['id'], 'world' => $save['server_id'], 'slot' => $index]);
             $records[] = $row("{$save['server_id']}:$index", $build['name'] ?? 'Unnamed', "$worldName · {$build['archetype']} · Save revision {$save['revision']}",
                 'LV ' . ($build['progression']['level'] ?? 1) . ' · ' . Items::power($build) . ' BP', $extra, $link);
             if ($slug !== 'user-inventory') {

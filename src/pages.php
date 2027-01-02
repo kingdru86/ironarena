@@ -89,7 +89,7 @@ function handle_page(string $path, string $method): void
     }
     if ($path === '/admin' || str_starts_with($path, '/admin/')) {
         $user ?? redirect('/login');
-        if (!is_admin($user)) {
+        if (!is_staff($user)) {
             http_response_code(403);
             notice_page('ACCESS DENIED', 'Your staff role cannot access administration.', '/newspaper', 'RETURN TO NEWSPAPER');
         } elseif (!admin_page($path, $user)) {

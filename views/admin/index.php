@@ -12,6 +12,7 @@
         ['/admin/users?type=players', 'PLAYERS', 'Search, inspect accounts and notes', 'LIVE'],
         ['/admin/users?type=ai', 'AI BOTS', 'Browse standard bots and agency rivals', 'LIVE'],
         ['/admin/users?create=1#admin-user-create', 'CREATE USER', 'Player or AI creation workflow setup', 'SETUP'],
+        ['/admin/staff', 'STAFF RANKS', 'Ranks, permissions and who holds them', 'LIVE'],
         ['/admin/items', 'ITEM OPERATIONS', 'Controlled grants and equipment tools', 'LIVE'],
         ['/admin/announcements', 'ANNOUNCEMENTS', 'Publish world news and notices', 'LIVE'],
         ['/admin/wastelands', 'WASTELANDS', 'Manage published and hidden locations', 'LIVE'],
@@ -19,6 +20,7 @@
         ['/admin/hall-of-fame', 'HALL OF FAME', 'Rankings and projection backfill', 'LIVE'],
         ['/admin/settings', 'SETTINGS', 'World configuration section', 'SETUP'],
     ] as [$href, $name, $detail, $state]): ?>
+      <?php if (!admin_allows($user, $href)) continue; ?>
       <a href="<?= e($href) ?>"><strong><?= e($name) ?></strong><small><?= e($detail) ?></small><span><?= e($state) ?> →</span></a>
     <?php endforeach; ?>
   </div>

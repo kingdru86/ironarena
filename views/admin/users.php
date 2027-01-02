@@ -111,11 +111,13 @@ $to = min($directory['page'] * 25, $directory['total']);
         <div class="admin-user-detail-heading"><div><span>PLAYER PROFILE / <?= e($selected['cellNumber']) ?></span><h2><?= e($selected['callsign']) ?></h2><p><?= e($selected['username'] ?? 'No password username') ?> · <?= e($selected['selectedWorld'] ?? 'No selected world') ?> · <?= $selected['saveCount'] ?> world saves</p></div><a href="<?= e($url(['q' => $query, 'page' => $directory['page']])) ?>">CLOSE ×</a></div>
         <div class="admin-user-characters"><strong>CHARACTERS AND WORLD PROGRESSION</strong>
           <?php foreach ($selected['characters'] as $c): ?>
-            <a href="/robots/<?= e($c['publicCharacterId']) ?>"><span><b><?= e($c['name']) ?></b><small><?= e($c['worldName']) ?> · <?= $c['active'] ? 'ACTIVE' : 'ARCHIVED' ?></small></span><span>LV <?= (int) $c['level'] ?> · R<?= (int) $c['rebirth'] ?> · <?= number_format($c['battlePower']) ?> BP</span></a>
+            <?php $editable = $c['active'] && $c['slot'] !== null; ?>
+            <a href="<?= $editable ? '/admin/users/character?' . http_build_query(['user' => $selected['userId'], 'world' => $c['worldId'], 'slot' => $c['slot']]) : '/robots/' . e($c['publicCharacterId']) ?>"><span><b><?= e($c['name']) ?></b><small><?= e($c['worldName']) ?> · <?= $c['active'] ? 'ACTIVE' : 'ARCHIVED' ?></small></span><span>LV <?= (int) $c['level'] ?> · R<?= (int) $c['rebirth'] ?> · <?= number_format($c['battlePower']) ?> BP</span></a>
           <?php endforeach; ?>
           <?php if (!$selected['characters']): ?><p>No indexed characters. A save may still be awaiting Hall reconciliation.</p><?php endif; ?>
         </div>
         <div class="admin-user-detail-meta"><span>REGISTERED: <?= $when($selected['createdAt'], 'date') ?></span><span>LAST SEEN: <?= $selected['lastSeen'] ? $when($selected['lastSeen']) : 'NO PRESENCE RECORD' ?></span></div>
+        <?php if (can($user, 'players.notes')): ?>
         <section class="admin-account-notes" data-notes="<?= $selected['userId'] ?>"><strong>PRIVATE ADMINISTRATIVE NOTES</strong>
           <form><textarea minlength="3" maxlength="1000" placeholder="Record support or moderation context. Never enter passwords or authentication secrets." required></textarea><button type="submit">ADD NOTE</button></form>
           <p role="status" hidden></p>
@@ -126,7 +128,24 @@ $to = min($directory['page'] * 25, $directory['total']);
             <?php if (!$notes): ?><p data-empty>No administrative notes.</p><?php endif; ?>
           </div>
         </section>
-        <p class="admin-user-readonly">Player attributes, inventory/equipment mutations and account deletion are not enabled yet. These controls must validate saves, world ownership and revisions, update the Hall of Fame and write administrator audit records before they can safely modify player data.</p>
+        <?php endif; ?>
+        <?php if (can($user, 'accounts.suspend')): ?>
+          <div class="admin-user-characters"><strong>ACCOUNT ACCESS</strong></div>
+          <?php if ($suspension): ?>
+            <form class="staff-form" data-send="DELETE players/suspension" data-confirm="Let <?= e($selected['callsign']) ?> sign in again?">
+              <input type="hidden" name="userId" data-int value="<?= $selected['userId'] ?>">
+              <p class="admin-user-readonly">SUSPENDED <?= $when($suspension['suspended_at']) ?> · <?= e($suspension['reason']) ?></p>
+              <div class="admin-save"><button class="portal-primary" type="submit">RESTORE ACCOUNT</button><p role="status" aria-live="polite"></p></div>
+            </form>
+          <?php else: ?>
+            <form class="staff-form" data-send="POST players/suspension" data-confirm="Suspend <?= e($selected['callsign']) ?>? They are signed out and cannot sign in until restored.">
+              <input type="hidden" name="userId" data-int value="<?= $selected['userId'] ?>">
+              <div class="admin-fields"><label class="wide"><span>REASON (SHOWN TO THE PLAYER)</span><input name="reason" minlength="3" maxlength="200" required></label></div>
+              <div class="admin-save"><button class="admin-remove" type="submit">SUSPEND ACCOUNT</button><p role="status" aria-live="polite"></p></div>
+            </form>
+          <?php endif; ?>
+        <?php endif; ?>
+        <p class="admin-user-readonly">Open a character in a running world to edit it. Accounts are suspended rather than deleted, so no game data is lost.</p>
       </section>
     <?php endif; ?>
   </section>

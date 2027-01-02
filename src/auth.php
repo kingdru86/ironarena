@@ -25,7 +25,8 @@ function current_user(): ?array
 {
     static $user = false;
     if ($user === false) {
-        $user = isset($_SESSION['uid']) ? (query('SELECT id,callsign,username,server_id FROM users WHERE id=?', [$_SESSION['uid']])->fetch() ?: null) : null;
+        // A suspended account is signed out on its next request.
+        $user = isset($_SESSION['uid']) ? (query('SELECT id,callsign,username,server_id FROM users WHERE id=? AND NOT EXISTS(SELECT 1 FROM suspensions s WHERE s.user_id=users.id)', [$_SESSION['uid']])->fetch() ?: null) : null;
     }
     return $user;
 }
@@ -102,10 +103,14 @@ function login(array $body): void
         throw new ApiError('Invalid username/email or password.', 401);
     }
     query('DELETE FROM login_attempts WHERE attempt_key=?', [$key]);
+    // Only said once the password is right, so it reveals nothing about other people's accounts.
+    if ($held = suspension((int) $row['id'])) {
+        throw new ApiError('This account is suspended: ' . $held['reason'], 403);
+    }
     sign_in((int) $row['id']);
 }
 
-/** Admin accounts, by username. ADMIN_USERS (comma separated) replaces the default. */
+/** Owner accounts, by username. ADMIN_USERS (comma separated) replaces the default. */
 function is_admin(?array $user): bool
 {
     return $user !== null && in_array($user['username'], array_map('trim', explode(',', strtolower(env('ADMIN_USERS', 'kingdru')))), true);
